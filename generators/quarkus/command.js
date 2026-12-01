@@ -4,7 +4,7 @@ import { command as commonCommand } from 'generator-jhipster/generators/common';
 import { command as springBootCommand } from 'generator-jhipster/generators/spring-boot';
 
 const { applicationType } = commonCommand.configs;
-const { defaultPackaging, jwtSecretKey } = springBootCommand.configs;
+const { defaultPackaging, jwtSecretKey, rememberMeKey } = springBootCommand.configs;
 
 export default asCommand({
     configs: {
@@ -25,6 +25,7 @@ export default asCommand({
             scope: 'storage',
         },
         jwtSecretKey,
+        rememberMeKey,
         authenticationType: {
             ...springBootCommand.configs.authenticationType,
             description: 'Provide authentication type for the application when skipping server side generation',
@@ -32,13 +33,19 @@ export default asCommand({
                 name: 'auth',
                 type: String,
             },
-            prompt: {
+            prompt: (gen, config) => ({
                 type: 'list',
                 message: `Which ${chalk.yellow('*type*')} of authentication would you like to use?`,
-            },
+                // The session of the server is the login of a monolith, which serves its client
+                choices: answers =>
+                    (answers.applicationType ?? gen.jhipsterConfigWithDefaults.applicationType) === 'monolith'
+                        ? config.choices
+                        : config.choices.filter(choice => choice.value !== 'session'),
+            }),
             choices: [
                 { value: 'jwt', name: 'JWT authentication (stateless, with a token)' },
                 { value: 'oauth2', name: 'OAuth 2.0 / OIDC Authentication (stateful, generated with Keycloak)' },
+                { value: 'session', name: 'HTTP Session Authentication (stateful, the session kept by the server)' },
             ],
             scope: 'storage',
         },

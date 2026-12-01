@@ -83,4 +83,38 @@ describe('SubGenerator quarkus of quarkus JHipster blueprint', () => {
             expect(result.getStateSnapshot()).toMatchSnapshot();
         });
     });
+
+    describe('run with session', () => {
+        beforeAll(async function () {
+            await helpers
+                .run(SUB_GENERATOR_NAMESPACE)
+                .withJHipsterConfig({ authenticationType: 'session' })
+                .withOptions({
+                    ignoreNeedlesError: true,
+                })
+                .withJHipsterGenerators()
+                .withConfiguredBlueprint()
+                .withBlueprintConfig();
+        });
+
+        it('should succeed', () => {
+            expect(result.getStateSnapshot()).toMatchSnapshot();
+        });
+    });
+
+    describe('run with session in a microservice', () => {
+        it('should fail', async () => {
+            await expect(
+                helpers
+                    .run(SUB_GENERATOR_NAMESPACE)
+                    .withJHipsterConfig({ applicationType: 'microservice', authenticationType: 'session' })
+                    .withOptions({
+                        ignoreNeedlesError: true,
+                    })
+                    .withJHipsterGenerators()
+                    .withConfiguredBlueprint()
+                    .withBlueprintConfig(),
+            ).rejects.toThrow(/needs a monolith with a database/);
+        });
+    });
 });

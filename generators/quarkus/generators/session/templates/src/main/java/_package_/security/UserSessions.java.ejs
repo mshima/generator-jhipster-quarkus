@@ -1,0 +1,214 @@
+<%#
+ Copyright 2020-2026 the original author or authors from the JHipster project.
+
+ This file is part of the JHipster project, see https://www.jhipster.tech/
+ for more information.
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+-%>
+package <%= packageName %>.security;
+
+import <%= packageName %>.config.JHipsterProperties;
+import io.quarkus.arc.Arc;
+import io.quarkus.arc.InstanceHandle;
+import io.quarkus.security.identity.CurrentIdentityAssociation;
+import io.quarkus.security.identity.SecurityIdentity;
+import jakarta.enterprise.context.ApplicationScoped;
+import java.security.SecureRandom;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * The sessions of the server, by their identifier and by the login of their user. A session keeps the user and the
+ * authorities it started with; it ends after a time without a request, at the logout, at a new login of its browser,
+ * and when the user's password, activation, login or authorities change.
+ * <p>
+ * The sessions are kept in memory, by one instance of the application: instances sharing the users must share them
+ * too.
+ */
+@ApplicationScoped
+public class UserSessions {
+
+    /** The attribute of an identity holding the identifier of its session. */
+    public static final String SESSION_ATTRIBUTE = "session";
+
+    /** 32 random bytes: an identifier nobody guesses. */
+    private static final int ID_BYTES = 32;
+
+    private final SecureRandom random = new SecureRandom();
+
+    private final Map<String, UserSession> sessions = new ConcurrentHashMap<>();
+
+    private final Map<String, Set<String>> sessionsByLogin = new ConcurrentHashMap<>();
+
+    private final Duration timeout;
+
+    public UserSessions(JHipsterProperties jHipsterProperties) {
+        this.timeout = jHipsterProperties.security().session().timeout();
+    }
+
+    /** A session: its user, the authorities it started with, and its last request. */
+    public static final class UserSession {
+
+        private final String id;
+        private final String login;
+        private final Set<String> authorities;
+        private volatile Instant lastAccess;
+
+        UserSession(String id, String login, Set<String> authorities) {
+            this.id = id;
+            this.login = login;
+            this.authorities = Set.copyOf(authorities);
+            this.lastAccess = Instant.now();
+        }
+
+        public String id() {
+            return id;
+        }
+
+        public String login() {
+            return login;
+        }
+
+        public Set<String> authorities() {
+            return authorities;
+        }
+    }
+
+    /**
+     * Opens a session.
+     *
+     * @return its identifier, the value of its cookie.
+     */
+    public String open(String login, Set<String> authorities) {
+        removeExpired();
+        byte[] bytes = new byte[ID_BYTES];
+        random.nextBytes(bytes);
+        String id = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        String key = key(login);
+        synchronized (sessionsByLogin) {
+            sessions.put(id, new UserSession(id, login, authorities));
+            sessionsByLogin.computeIfAbsent(key, ignored -> ConcurrentHashMap.newKeySet()).add(id);
+        }
+        return id;
+    }
+
+    /**
+     * The open session of an identifier, its last request now.
+     *
+     * @return the session, empty when it ended or never was.
+     */
+    public Optional<UserSession> find(String id) {
+        UserSession session = id == null ? null : sessions.get(id);
+        if (session == null) {
+            return Optional.empty();
+        }
+        Instant now = Instant.now();
+        if (isExpired(session, now)) {
+            end(id);
+            return Optional.empty();
+        }
+        session.lastAccess = now;
+        return Optional.of(session);
+    }
+
+    /** Ends a session. */
+    public void end(String id) {
+        if (id == null) {
+            return;
+        }
+        synchronized (sessionsByLogin) {
+            UserSession session = sessions.remove(id);
+            if (session != null) {
+                Set<String> ids = sessionsByLogin.get(key(session.login()));
+                if (ids != null) {
+                    ids.remove(id);
+                    if (ids.isEmpty()) {
+                        sessionsByLogin.remove(key(session.login()));
+                    }
+                }
+            }
+        }
+    }
+
+    /** Ends every session of a user. */
+    public void endAll(String login) {
+        endAllBut(login, null);
+    }
+
+    /** Ends every session of a user but one. */
+    public void endAllBut(String login, String keptId) {
+        if (login == null) {
+            return;
+        }
+        Set<String> ids = sessionsByLogin.get(key(login));
+        if (ids == null) {
+            return;
+        }
+        for (String id : Set.copyOf(ids)) {
+            if (!id.equals(keptId)) {
+                end(id);
+            }
+        }
+    }
+
+    /** The number of open sessions of a user. */
+    public int countOf(String login) {
+        Instant now = Instant.now();
+        Set<String> ids = sessionsByLogin.getOrDefault(key(login), Set.of());
+        return (int) ids
+            .stream()
+            .map(sessions::get)
+            .filter(session -> session != null && !isExpired(session, now))
+            .count();
+    }
+
+    /** The identifier of the session of the current request, if it has one. */
+    public static Optional<String> currentSessionId() {
+        try (InstanceHandle<CurrentIdentityAssociation> association = Arc.container().instance(CurrentIdentityAssociation.class)) {
+            if (!association.isAvailable()) {
+                return Optional.empty();
+            }
+            SecurityIdentity identity = association.get().getIdentity();
+            return identity == null ? Optional.empty() : Optional.ofNullable(identity.getAttribute(SESSION_ATTRIBUTE));
+        } catch (RuntimeException e) {
+            // Out of a request
+            return Optional.empty();
+        }
+    }
+
+    private boolean isExpired(UserSession session, Instant now) {
+        return session.lastAccess.plus(timeout).isBefore(now);
+    }
+
+    private void removeExpired() {
+        Instant now = Instant.now();
+        sessions
+            .values()
+            .stream()
+            .filter(session -> isExpired(session, now))
+            .map(UserSession::id)
+            .toList()
+            .forEach(this::end);
+    }
+
+    private static String key(String login) {
+        return login.toLowerCase(Locale.ENGLISH);
+    }
+}

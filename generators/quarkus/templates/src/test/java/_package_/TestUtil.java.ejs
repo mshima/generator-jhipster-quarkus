@@ -29,6 +29,9 @@ import <%= packageName %>.security.jwt.TokenProvider;
 import io.quarkus.security.runtime.QuarkusPrincipal;
 import io.quarkus.security.runtime.QuarkusSecurityIdentity;
 <%_ } _%>
+<%_ if (authenticationTypeSession) { _%>
+import <%= packageName %>.security.UserSessions;
+<%_ } _%>
 <%_ if (generateBuiltInUserEntity) { _%>
 import <%= packageName %>.service.mapper.UserMapper;
 import java.lang.reflect.Field;
@@ -63,26 +66,44 @@ public final class TestUtil {
 
     private TestUtil() {}
 
+<%_ if (authenticationTypeSession) { _%>
+    /**
+     * The identifier of a session of a login and its authorities, opened as the login opens one: the user needs not
+     * exist.
+     */
+    public static String token(String login, String... authorities) {
+        return Arc.container().instance(UserSessions.class).get().open(login, Set.of(authorities));
+    }
+
+    /** A request of a user with these authorities: its session, and its CSRF token. */
+    public static RequestSpecification as(String login, String... authorities) {
+        return given()
+            .cookie("JSESSIONID", token(login, authorities))
+            .cookie("XSRF-TOKEN", CsrfTestCallback.TOKEN)
+            .header("X-XSRF-TOKEN", CsrfTestCallback.TOKEN);
+    }
+<%_ } else { _%>
     /**
      * A token of the application for a login and its authorities, as the application issues them<% if (authenticationTypeOauth2) { %> (here, signed by
      * the mock OIDC server)<% } %>: the user needs not exist.
      */
     public static String token(String login, String... authorities) {
-<%_ if (authenticationTypeJwt) { _%>
+  <%_ if (authenticationTypeJwt) { _%>
         QuarkusSecurityIdentity identity = QuarkusSecurityIdentity.builder()
             .setPrincipal(new QuarkusPrincipal(login))
             .addRoles(Set.of(authorities))
             .build();
         return Arc.container().instance(TokenProvider.class).get().createToken(identity, false);
-<%_ } else { _%>
+  <%_ } else { _%>
         return MockOidcServerTestResource.getAccessToken(login, Set.of(authorities));
-<%_ } _%>
+  <%_ } _%>
     }
 
     /** A request of a user with these authorities. */
     public static RequestSpecification as(String login, String... authorities) {
         return given().header("Authorization", "Bearer " + token(login, authorities));
     }
+<%_ } _%>
 
     /** A request of the administrator. */
     public static RequestSpecification asAdmin() {

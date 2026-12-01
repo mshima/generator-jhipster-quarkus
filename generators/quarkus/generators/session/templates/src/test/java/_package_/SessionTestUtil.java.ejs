@@ -1,0 +1,128 @@
+<%#
+ Copyright 2020-2026 the original author or authors from the JHipster project.
+
+ This file is part of the JHipster project, see https://www.jhipster.tech/
+ for more information.
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+-%>
+package <%= packageName %>;
+
+import static io.restassured.RestAssured.given;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import <%= packageName %>.domain.User;
+import <%= packageName %>.service.UserService;
+import <%= packageName %>.service.dto.AdminUserDTO;
+import io.quarkus.arc.Arc;
+import io.restassured.RestAssured;
+import io.restassured.response.Response;
+import io.restassured.specification.RequestSpecification;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * The requests of the tests of the session as a browser sends them: the login of a form, the cookies, and the CSRF
+ * token only where the test gives it.
+ */
+public final class SessionTestUtil {
+
+    public static final String SESSION = "JSESSIONID";
+
+    public static final String CSRF_COOKIE = "XSRF-TOKEN";
+
+    public static final String CSRF_HEADER = "X-XSRF-TOKEN";
+
+    public static final String REMEMBER_ME = "remember-me";
+
+    /** The password of the users of the tests. */
+    public static final String PASSWORD = "password";
+
+    /** A CSRF token, as a client got it from the application. */
+    public static final String CSRF = "csrf-of-the-test";
+
+    private SessionTestUtil() {}
+
+    /** The requests of the test carry only what it gives them, the CSRF token of every test removed. */
+    public static void withoutDefaultCsrf() {
+        RestAssured.requestSpecification = null;
+    }
+
+    /** A request with the CSRF token. */
+    public static RequestSpecification withCsrf() {
+        return given().cookie(CSRF_COOKIE, CSRF).header(CSRF_HEADER, CSRF);
+    }
+
+    /** A request of a session, with the CSRF token. */
+    public static RequestSpecification withSession(String session) {
+        return withCsrf().cookie(SESSION, session);
+    }
+
+    /** The login of a form, with the CSRF token. */
+    public static Response login(String username, String password, boolean rememberMe) {
+        RequestSpecification request = withCsrf()
+            .contentType("application/x-www-form-urlencoded")
+            .formParam("username", username)
+            .formParam("password", password);
+        if (rememberMe) {
+            request.formParam(REMEMBER_ME, "true");
+        }
+        return request.post("/api/authentication");
+    }
+
+    /** The session of a login of a user of the tests. */
+    public static String session(String login) {
+        Response response = login(login, PASSWORD, false);
+        assertThat(response.statusCode())
+            .as("login of " + login)
+            .isEqualTo(200);
+        return cookieValue(response, SESSION);
+    }
+
+    /** The {@code Set-Cookie} of a cookie in an answer. */
+    public static Optional<String> setCookie(Response response, String name) {
+        List<String> cookies = response.headers().getValues("Set-Cookie");
+        return cookies
+            .stream()
+            .filter(cookie -> cookie.startsWith(name + "="))
+            .findFirst();
+    }
+
+    /** The value of a cookie an answer sets. */
+    public static String cookieValue(Response response, String name) {
+        String cookie = setCookie(response, name).orElseThrow(() -> new AssertionError("No cookie " + name));
+        int end = cookie.indexOf(';');
+        return cookie.substring(name.length() + 1, end < 0 ? cookie.length() : end);
+    }
+
+    /** Whether an answer expires a cookie. */
+    public static boolean expires(Response response, String name) {
+        return setCookie(response, name)
+            .filter(cookie -> cookie.contains("Max-Age=0"))
+            .isPresent();
+    }
+
+    /** Creates an activated user of the tests, with {@link #PASSWORD}, deleted after the test. */
+    public static void createUser(String login, String... authorities) {
+        UserService userService = Arc.container().instance(UserService.class).get();
+        AdminUserDTO dto = new AdminUserDTO();
+        dto.setLogin(login);
+        dto.setEmail(login + "@example.com");
+        dto.setLangKey("en");
+        dto.setAuthorities(authorities.length == 0 ? Set.of("ROLE_USER") : Set.of(authorities));
+        User user = userService.createUser(dto);
+        userService.completePasswordReset(PASSWORD, user.getResetKey());
+        TestUtil.created("/api/admin/users", login);
+    }
+}

@@ -16,11 +16,14 @@
  See the License for the specific language governing permissions and
  limitations under the License.
 -%>
-package <%=packageName%>.config;
+package <%= packageName %>.config;
 
 import io.smallrye.config.ConfigMapping;
 import io.smallrye.config.WithDefault;
 import io.smallrye.config.WithName;
+<%_ if (authenticationTypeSession) { _%>
+import java.time.Duration;
+<%_ } _%>
 import java.util.List;
 import java.util.Optional;
 
@@ -96,6 +99,28 @@ public interface JHipsterProperties {
             }
         }
 <%_ } _%>
+<%_ if (authenticationTypeSession) { _%>
+
+        /** The session of the server, opened by the login. */
+        Session session();
+
+        interface Session {
+            /** How long a session lasts without a request. */
+            @WithDefault("PT30M")
+            Duration timeout();
+        }
+
+        RememberMe rememberMe();
+
+        interface RememberMe {
+            /**
+             * The key of the hashes of the remember-me logins kept in the database: required, a deployment sets its own
+             * (JHIPSTER_SECURITY_REMEMBER_ME_KEY), application-secret-samples.properties holds a sample for development and
+             * the tests. Another key invalidates every remember-me login.
+             */
+            String key();
+        }
+<%_ } _%>
 <%_ if (authenticationTypeOauth2) { _%>
 
         OAuth2 oauth2();
@@ -106,7 +131,7 @@ public interface JHipsterProperties {
         }
 <%_ } _%>
     }
-<%_ if (authenticationType === 'jwt' && generateUserManagement) { _%>
+<%_ if (generateUserManagement) { _%>
 
     Mail mail();
 

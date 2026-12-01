@@ -90,9 +90,13 @@ public class PathSecurityRuleTest {
             Response response = given().redirects().follow(false).get(path);
 
             assertThat(response.statusCode()).as(path).isEqualTo(401);
+<%_ if (authenticationTypeSession) { _%>
+            assertThat(response.header("WWW-Authenticate")).as(path).isNull();
+<%_ } else { _%>
             assertThat(response.header("WWW-Authenticate"))
                 .as(path)
                 .isEqualTo("Bearer resource_metadata=\"" + metadataUrl() + "\"");
+<%_ } _%>
         }
     }
 
@@ -105,9 +109,27 @@ public class PathSecurityRuleTest {
             .get("/api/path-security-test");
 
         assertThat(response.statusCode()).isEqualTo(401);
+<%_ if (authenticationTypeSession) { _%>
+        assertThat(response.header("WWW-Authenticate")).isNull();
+        assertThat(response.headers().getValues("Set-Cookie")).allSatisfy(cookie ->
+            assertThat(cookie).doesNotContainIgnoringCase("secure")
+        );
+<%_ } else { _%>
         assertThat(response.header("WWW-Authenticate")).isEqualTo("Bearer resource_metadata=\"" + metadataUrl() + "\"");
+<%_ } _%>
     }
 
+<%_ if (authenticationTypeSession) { _%>
+    @Test
+    public void bearerTokenIsIgnored() {
+        // Not a credential of the application: the request is anonymous
+        assertThat(given().header("Authorization", "Bearer invalid").get("/management/info").statusCode()).isEqualTo(200);
+        Response response = given().header("Authorization", "Bearer invalid").get("/api/path-security-test");
+
+        assertThat(response.statusCode()).isEqualTo(401);
+        assertThat(response.header("WWW-Authenticate")).isNull();
+    }
+<%_ } else { _%>
     @Test
     public void invalidTokenIsUnauthorized() {
         // Also on a public path
@@ -122,6 +144,7 @@ public class PathSecurityRuleTest {
                 .contains("resource_metadata=\"" + metadataUrl() + "\"");
         }
     }
+<%_ } _%>
 
     @Test
     public void publicPathIsOpen() {
@@ -134,6 +157,16 @@ public class PathSecurityRuleTest {
             assertThat(given().get(path).statusCode()).as(path).isEqualTo(200);
         }
     }
+<%_ if (authenticationTypeSession) { _%>
+
+    @Test
+    public void protectedResourceMetadataDoesNotExist() {
+        // No resource server: <% if (skipClient) { %>the path is one of the rules<% } else { %>a GET outside the API is the one of a file of the client<% } %>
+        for (String path : List.of("/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/api/path-security-test")) {
+            assertThat(given().get(path).statusCode()).as(path).isEqualTo(<%= skipClient ? 401 : 404 %>);
+        }
+    }
+<%_ } else { _%>
 
     @Test
     public void protectedResourceMetadataIsOpen() {
@@ -158,6 +191,7 @@ public class PathSecurityRuleTest {
             "http://" + base.getHost() + ":" + base.getPort() + "/api/path-security-test"
         );
     }
+<%_ } _%>
 
     @Test
     public void otherWellKnownPathsAreUnauthorized() {
@@ -189,6 +223,9 @@ public class PathSecurityRuleTest {
             Response response = asUser().get(path);
 
             assertThat(response.statusCode()).as(path).isEqualTo(403);
+<%_ if (authenticationTypeSession) { _%>
+            assertThat(response.header("WWW-Authenticate")).as(path).isNull();
+<%_ } else { _%>
             assertThat(response.header("WWW-Authenticate"))
                 .as(path)
                 .isEqualTo(
@@ -196,6 +233,7 @@ public class PathSecurityRuleTest {
                         "error_description=\"The request requires higher privileges than provided by the access token.\", " +
                         "error_uri=\"https://tools.ietf.org/html/rfc6750#section-3.1\""
                 );
+<%_ } _%>
         }
     }
 
@@ -231,7 +269,11 @@ public class PathSecurityRuleTest {
     private HttpResponse<String> raw(String path, String token) throws Exception {
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://" + base.getHost() + ":" + base.getPort() + path));
         if (token != null) {
+<%_ if (authenticationTypeSession) { _%>
+            request.header("Cookie", "JSESSIONID=" + token);
+<%_ } else { _%>
             request.header("Authorization", "Bearer " + token);
+<%_ } _%>
         }
         try (HttpClient client = HttpClient.newHttpClient()) {
             return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
@@ -270,7 +312,9 @@ public class PathSecurityRuleTest {
             try (Socket socket = new Socket(base.getHost(), base.getPort())) {
                 OutputStream output = socket.getOutputStream();
                 output.write(
-                    ("GET " + path + " HTTP/1.1\r\nHost: " + base.getHost() + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII)
+                    ("GET " + path + " HTTP/1.1\r\nHost: " + base.getHost() + "\r\nConnection: close\r\n\r\n").getBytes(
+                        StandardCharsets.US_ASCII
+                    )
                 );
                 output.flush();
                 response = new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8);

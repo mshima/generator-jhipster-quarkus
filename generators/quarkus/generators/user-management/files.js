@@ -91,7 +91,8 @@ export const userManagementFiles = {
             templates: ['service/MailServiceTest.java', 'web/rest/AuthorityResourceTest.java', 'web/rest/UserResourceTest.java'],
         }),
         javaTestPackageTemplatesBlock({
-            condition: ctx => ctx.authenticationTypeJwt && ctx.generateUserManagement,
+            // The account of the users of the database: JWT and session
+            condition: ctx => !ctx.authenticationTypeOauth2 && ctx.generateUserManagement,
             templates: ['web/rest/AccountResourceTest_jwt.java'],
         }),
         javaMainResourceTemplatesBlock({

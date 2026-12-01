@@ -1,0 +1,160 @@
+<%#
+ Copyright 2020-2026 the original author or authors from the JHipster project.
+
+ This file is part of the JHipster project, see https://www.jhipster.tech/
+ for more information.
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+-%>
+package <%= packageName %>.web.rest;
+
+import <%= packageName %>.security.CsrfFilter;
+import <%= packageName %>.security.RememberMeService;
+import <%= packageName %>.security.SessionCookies;
+import <%= packageName %>.security.UserSessions;
+import <%= packageName %>.service.AuthenticationService;
+import io.quarkus.security.AuthenticationFailedException;
+import io.quarkus.security.identity.SecurityIdentity;
+import io.vertx.core.http.HttpServerRequest;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.ws.rs.POST;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.core.Context;
+import jakarta.ws.rs.core.Response;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * The login of a form and the logout of the session of the server.
+ * <p>
+ * The login keeps the user in a new session, whose cookie {@code JSESSIONID} (HttpOnly) authenticates the next
+ * requests: the session of the request before the login ends, its identifier no longer valid. Asked for, the login is
+ * remembered too ({@link RememberMeService}), by a cookie of its own. Every change, the login and the logout included,
+ * carries the CSRF token ({@link CsrfFilter}).
+ */
+@Path("/api")
+@ApplicationScoped
+public class AuthenticationResource {
+
+    private static final Logger LOG = LoggerFactory.getLogger(AuthenticationResource.class);
+
+    private final AuthenticationService authenticationService;
+
+    private final UserSessions userSessions;
+
+    private final RememberMeService rememberMeService;
+
+    public AuthenticationResource(
+        AuthenticationService authenticationService,
+        UserSessions userSessions,
+        RememberMeService rememberMeService
+    ) {
+        this.authenticationService = authenticationService;
+        this.userSessions = userSessions;
+        this.rememberMeService = rememberMeService;
+    }
+
+    /**
+     * {@code POST /authentication} : logs in a user by its login or email and its password, sent as a form
+     * ({@code username}, {@code password}, and {@code remember-me}: {@code true} remembers the login).
+     *
+     * @param request the HTTP request.
+     * @param body the form.
+     * @return {@code 200 (OK)} with the cookie of a new session and a new CSRF token (and the cookie of the remember-me
+     * login, asked for), or {@code 401 (Unauthorized)} without body when the credentials are not those of an activated
+     * user or are not sent as a form.
+     */
+    @POST
+    @Path("/authentication")
+    public Response login(@Context HttpServerRequest request, String body) {
+        String contentType = request.getHeader("Content-Type");
+        boolean isForm = contentType != null && contentType.toLowerCase(Locale.ROOT).startsWith("application/x-www-form-urlencoded");
+        Map<String, String> form = isForm ? parseForm(body) : Map.of();
+        String username = form.get("username");
+        String password = form.get("password");
+        if (username == null || username.isEmpty() || password == null || password.isEmpty()) {
+            return Response.status(Response.Status.UNAUTHORIZED).build();
+        }
+        SecurityIdentity identity;
+        try {
+            identity = authenticationService.authenticate(username, password);
+        } catch (AuthenticationFailedException e) {
+            LOG.debug("Authentication failed");
+            return Response.status(Response.Status.UNAUTHORIZED).build();
+        }
+        // The session of the request before the login ends: a new one, with a new identifier
+        SessionCookies.value(request, SessionCookies.SESSION).ifPresent(userSessions::end);
+        String login = identity.getPrincipal().getName();
+        String sessionId = userSessions.open(login, identity.getRoles());
+        Response.ResponseBuilder response = Response.ok()
+            .header("Set-Cookie", SessionCookies.of(request, SessionCookies.SESSION, sessionId, null, true))
+            .header("Set-Cookie", CsrfFilter.newToken(request));
+        if (RememberMeService.isRequested(form.get(SessionCookies.REMEMBER_ME))) {
+            String rememberMe = rememberMeService.loginSuccess(login, RememberMeService.Client.of(request));
+            response.header(
+                "Set-Cookie",
+                SessionCookies.of(
+                    request,
+                    SessionCookies.REMEMBER_ME,
+                    rememberMe,
+                    Duration.ofDays(RememberMeService.TOKEN_VALIDITY_DAYS),
+                    true
+                )
+            );
+        }
+        return response.build();
+    }
+
+    /**
+     * {@code POST /logout} : logs out the session of the request, and its remember-me login.
+     *
+     * @param request the HTTP request.
+     * @return {@code 200 (OK)}, the session and the remember-me login deleted, their cookies and the CSRF cookie expired.
+     */
+    @POST
+    @Path("/logout")
+    public Response logout(@Context HttpServerRequest request) {
+        SessionCookies.value(request, SessionCookies.SESSION).ifPresent(userSessions::end);
+        SessionCookies.value(request, SessionCookies.REMEMBER_ME).ifPresent(rememberMeService::logout);
+        return Response.ok()
+            .header("Set-Cookie", SessionCookies.expired(request, SessionCookies.SESSION, true))
+            .header("Set-Cookie", SessionCookies.expired(request, SessionCookies.REMEMBER_ME, true))
+            .header("Set-Cookie", CsrfFilter.expiredToken(request))
+            .build();
+    }
+
+    /** The parameters of a form, the first value of each. */
+    private static Map<String, String> parseForm(String body) {
+        Map<String, String> form = new HashMap<>();
+        if (body == null || body.isEmpty()) {
+            return form;
+        }
+        for (String pair : body.split("&")) {
+            int separator = pair.indexOf('=');
+            String name = separator < 0 ? pair : pair.substring(0, separator);
+            String value = separator < 0 ? "" : pair.substring(separator + 1);
+            try {
+                form.putIfAbsent(URLDecoder.decode(name, StandardCharsets.UTF_8), URLDecoder.decode(value, StandardCharsets.UTF_8));
+            } catch (IllegalArgumentException e) {
+                // A parameter that is not encoded is not one
+            }
+        }
+        return form;
+    }
+}

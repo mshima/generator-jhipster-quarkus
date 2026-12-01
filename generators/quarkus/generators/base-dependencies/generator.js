@@ -348,6 +348,7 @@ export default class extends BaseApplicationGenerator {
                 const {
                     authenticationTypeJwt,
                     authenticationTypeOauth2,
+                    authenticationTypeSession,
                     cacheProvider,
                     databaseTypeMongodb,
                     databaseTypeSql,
@@ -440,7 +441,8 @@ export default class extends BaseApplicationGenerator {
                         dependencies: [quarkus('quarkus-elytron-security-jdbc')],
                     },
                     {
-                        condition: (authenticationTypeJwt && databaseTypeMongodb) || authenticationTypeOauth2,
+                        // The passwords, and the security of the session's own authentication
+                        condition: (authenticationTypeJwt && databaseTypeMongodb) || authenticationTypeOauth2 || authenticationTypeSession,
                         dependencies: [quarkus('quarkus-elytron-security')],
                     },
                     {

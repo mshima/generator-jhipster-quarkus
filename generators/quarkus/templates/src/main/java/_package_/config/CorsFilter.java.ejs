@@ -18,12 +18,17 @@
 -%>
 package <%= packageName %>.config;
 
+<%_ if (!authenticationTypeSession) { _%>
 import <%= packageName %>.security.BearerChallenge;
+<%_ } _%>
 import <%= packageName %>.web.rest.errors.Problem;
 import io.quarkus.vertx.http.runtime.filters.Filters;
 import io.vertx.core.MultiMap;
 import io.vertx.core.http.HttpMethod;
 import io.vertx.core.http.HttpServerRequest;
+<%_ if (authenticationTypeSession) { _%>
+import io.vertx.core.net.HostAndPort;
+<%_ } _%>
 import io.vertx.ext.web.RoutingContext;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Observes;
@@ -185,7 +190,14 @@ public class CorsFilter {
     }
 
     private static boolean isSameOrigin(HttpServerRequest request, String origin) {
+<%_ if (authenticationTypeSession) { _%>
+        HostAndPort authority = request.authority();
+        String host = authority == null ? "localhost" : authority.host();
+        int port = authority == null ? -1 : authority.port();
+        return normalized(origin).equals(normalized(request.scheme() + "://" + host + (port >= 0 ? ":" + port : "")));
+<%_ } else { _%>
         return normalized(origin).equals(normalized(BearerChallenge.baseUrl(request)));
+<%_ } _%>
     }
 
     private boolean isAllowedOrigin(String origin) {

@@ -1,0 +1,132 @@
+<%#
+ Copyright 2020-2026 the original author or authors from the JHipster project.
+
+ This file is part of the JHipster project, see https://www.jhipster.tech/
+ for more information.
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+-%>
+package <%= packageName %>.security;
+
+import io.quarkus.security.identity.IdentityProviderManager;
+import io.quarkus.security.identity.SecurityIdentity;
+import io.quarkus.security.identity.request.AuthenticationRequest;
+import io.quarkus.security.runtime.QuarkusSecurityIdentity;
+import io.quarkus.vertx.http.runtime.security.ChallengeData;
+import io.quarkus.vertx.http.runtime.security.HttpAuthenticationMechanism;
+import io.quarkus.vertx.http.runtime.security.HttpCredentialTransport;
+import io.quarkus.vertx.http.runtime.security.HttpSecurityUtils;
+import io.smallrye.mutiny.Uni;
+import io.vertx.core.http.HttpServerRequest;
+import io.vertx.ext.web.RoutingContext;
+import jakarta.enterprise.context.ApplicationScoped;
+import java.time.Duration;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * The authentication of a request by its session: the cookie {@code JSESSIONID} holds the identifier of an open
+ * session ({@link UserSessions}). Without one, a request of the API with the cookie of a remember-me login logs its
+ * user in again ({@link RememberMeService}), in a new session whose cookie the answer gives with the new value of the
+ * remember-me cookie. Anything else is anonymous: a bearer token is not a credential of the application, and is
+ * ignored.
+ */
+@ApplicationScoped
+public class SessionAuthenticationMechanism implements HttpAuthenticationMechanism {
+
+    private final UserSessions userSessions;
+
+    public SessionAuthenticationMechanism(UserSessions userSessions) {
+        this.userSessions = userSessions;
+    }
+
+    @Override
+    public Uni<SecurityIdentity> authenticate(RoutingContext context, IdentityProviderManager identityProviderManager) {
+        HttpServerRequest request = context.request();
+        Optional<UserSessions.UserSession> session = SessionCookies.value(request, SessionCookies.SESSION).flatMap(userSessions::find);
+        if (session.isPresent()) {
+            return identityProviderManager.authenticate(
+                HttpSecurityUtils.setRoutingContextAttribute(new SessionIdentityProvider.SessionRequest(session.orElseThrow()), context)
+            );
+        }
+        Optional<String> rememberMe = SessionCookies.value(request, SessionCookies.REMEMBER_ME);
+        if (rememberMe.isEmpty() || !isRememberMePath(request.path())) {
+            return Uni.createFrom().nullItem();
+        }
+        SessionIdentityProvider.RememberMeRequest rememberMeRequest = new SessionIdentityProvider.RememberMeRequest(
+            rememberMe.orElseThrow(),
+            RememberMeService.Client.of(request)
+        );
+        return identityProviderManager
+            .authenticate(HttpSecurityUtils.setRoutingContextAttribute(rememberMeRequest, context))
+            .map(identity -> openSession(context, identity))
+            .onFailure()
+            .recoverWithItem(() -> {
+                // A cookie that logs no one in is expired
+                addCookie(context, SessionCookies.expired(request, SessionCookies.REMEMBER_ME, true));
+                return null;
+            });
+    }
+
+    /** The session of a remember-me login, its cookie and the new value of the remember-me cookie given by the answer. */
+    private SecurityIdentity openSession(RoutingContext context, SecurityIdentity identity) {
+        HttpServerRequest request = context.request();
+        String sessionId = userSessions.open(identity.getPrincipal().getName(), identity.getRoles());
+        addCookie(context, SessionCookies.of(request, SessionCookies.SESSION, sessionId, null, true));
+        String rememberMeCookie = identity.getAttribute(SessionIdentityProvider.REMEMBER_ME_COOKIE_ATTRIBUTE);
+        addCookie(
+            context,
+            SessionCookies.of(
+                request,
+                SessionCookies.REMEMBER_ME,
+                rememberMeCookie,
+                Duration.ofDays(RememberMeService.TOKEN_VALIDITY_DAYS),
+                true
+            )
+        );
+        return QuarkusSecurityIdentity.builder(identity).addAttribute(UserSessions.SESSION_ATTRIBUTE, sessionId).build();
+    }
+
+    private static void addCookie(RoutingContext context, String cookie) {
+        context.addHeadersEndHandler(ignored -> context.response().headers().add("Set-Cookie", cookie));
+    }
+
+    /**
+     * The paths a remember-me login logs in on: the API, whose answers no cache keeps (never a file of the client), but
+     * the login and the logout, which handle the cookie themselves.
+     */
+    private static boolean isRememberMePath(String path) {
+        return (
+            path != null &&
+            (path.startsWith("/api/") || path.startsWith("/management/") || path.startsWith("/v3/api-docs")) &&
+            !path.equals("/api/authentication") &&
+            !path.equals("/api/logout")
+        );
+    }
+
+    @Override
+    public Uni<ChallengeData> getChallenge(RoutingContext context) {
+        // No challenge to send: the login is a form of the client
+        return Uni.createFrom().item(new ChallengeData(401));
+    }
+
+    @Override
+    public Set<Class<? extends AuthenticationRequest>> getCredentialTypes() {
+        return Set.of(SessionIdentityProvider.SessionRequest.class, SessionIdentityProvider.RememberMeRequest.class);
+    }
+
+    @Override
+    public Uni<HttpCredentialTransport> getCredentialTransport(RoutingContext context) {
+        return Uni.createFrom().item(new HttpCredentialTransport(HttpCredentialTransport.Type.COOKIE, SessionCookies.SESSION));
+    }
+}

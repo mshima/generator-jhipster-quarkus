@@ -1,0 +1,195 @@
+<%#
+ Copyright 2020-2026 the original author or authors from the JHipster project.
+
+ This file is part of the JHipster project, see https://www.jhipster.tech/
+ for more information.
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+-%>
+package <%= packageName %>.web.rest;
+
+import static <%= packageName %>.SessionTestUtil.CSRF_COOKIE;
+import static <%= packageName %>.SessionTestUtil.PASSWORD;
+import static <%= packageName %>.SessionTestUtil.REMEMBER_ME;
+import static <%= packageName %>.SessionTestUtil.SESSION;
+import static <%= packageName %>.SessionTestUtil.cookieValue;
+import static <%= packageName %>.SessionTestUtil.expires;
+import static <%= packageName %>.SessionTestUtil.login;
+import static <%= packageName %>.SessionTestUtil.setCookie;
+import static <%= packageName %>.SessionTestUtil.withCsrf;
+import static <%= packageName %>.SessionTestUtil.withSession;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import <%= packageName %>.SessionTestUtil;
+import <%= packageName %>.TestUtil;
+import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.response.Response;
+import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Tests of the login of a form and of the logout ({@link AuthenticationResource}).
+ */
+@QuarkusTest
+public class AuthenticationResourceTest {
+
+    private static final String LOGIN = "user-login";
+
+    @BeforeEach
+    public void initTest() {
+        SessionTestUtil.withoutDefaultCsrf();
+        SessionTestUtil.createUser(LOGIN);
+    }
+
+    @AfterEach
+    public void cleanUpTest() {
+        TestUtil.deleteCreated();
+    }
+
+    private static void assertUnauthorized(Response response, String name) {
+        assertThat(response.statusCode()).as(name).isEqualTo(401);
+        assertThat(response.asString()).as(name).isEmpty();
+        assertThat(setCookie(response, SESSION)).as(name).isEmpty();
+    }
+
+    @Test
+    public void loginGivesANewSessionAndANewCsrfToken() {
+        Response response = login(LOGIN, PASSWORD, false);
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.asString()).isEmpty();
+        assertThat(setCookie(response, SESSION)).hasValueSatisfying(cookie ->
+            assertThat(cookie).containsIgnoringCase("HttpOnly").doesNotContain("Max-Age").doesNotContainIgnoringCase("Secure")
+        );
+        assertThat(cookieValue(response, CSRF_COOKIE)).isNotEqualTo(SessionTestUtil.CSRF);
+        assertThat(setCookie(response, CSRF_COOKIE)).hasValueSatisfying(cookie ->
+            assertThat(cookie).doesNotContainIgnoringCase("HttpOnly")
+        );
+        assertThat(setCookie(response, REMEMBER_ME)).isEmpty();
+        Response account = withSession(cookieValue(response, SESSION)).get("/api/account");
+        assertThat(account.statusCode()).isEqualTo(200);
+        assertThat(account.jsonPath().getString("login")).isEqualTo(LOGIN);
+    }
+
+    @Test
+    public void aBearerHeaderIsIgnored() {
+        Response response = withCsrf()
+            .header("Authorization", "Bearer invalid")
+            .contentType("application/x-www-form-urlencoded")
+            .formParam("username", LOGIN)
+            .formParam("password", PASSWORD)
+            .post("/api/authentication");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(
+            withSession(cookieValue(response, SESSION)).header("Authorization", "Bearer invalid").get("/api/account").statusCode()
+        ).isEqualTo(200);
+    }
+
+    @Test
+    public void loginByEmailOrUpperCaseLogin() {
+        assertThat(login(LOGIN + "@example.com", PASSWORD, false).statusCode()).isEqualTo(200);
+        assertThat(login(LOGIN.toUpperCase(), PASSWORD, false).statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    public void loginRefusedWithoutValidCredentials() {
+        assertUnauthorized(login(LOGIN, "wrong password", false), "a wrong password");
+        assertUnauthorized(login("unknown-user", PASSWORD, false), "an unknown user");
+        assertUnauthorized(login("", "", false), "empty fields");
+        assertUnauthorized(withCsrf().contentType("application/x-www-form-urlencoded").post("/api/authentication"), "no parameter");
+        assertUnauthorized(
+            withCsrf()
+                .contentType("application/json")
+                .body("{\"username\":\"" + LOGIN + "\",\"password\":\"" + PASSWORD + "\"}")
+                .post("/api/authentication"),
+            "a JSON body"
+        );
+    }
+
+    @Test
+    public void loginRefusedToAUserNotActivated() {
+        Response user = TestUtil.asAdmin().get("/api/admin/users/" + LOGIN);
+        Map<String, Object> body = TestUtil.readMap(user);
+        body.put("activated", false);
+        assertThat(
+            TestUtil.asAdmin()
+                .contentType("application/json")
+                .body(TestUtil.json(body))
+                .put("/api/admin/users/" + LOGIN)
+                .statusCode()
+        ).isEqualTo(200);
+
+        assertUnauthorized(login(LOGIN, PASSWORD, false), "not activated");
+    }
+
+    @Test
+    public void loginReplacesTheSessionOfTheRequest() {
+        String previous = SessionTestUtil.session(LOGIN);
+
+        Response response = withSession(previous)
+            .contentType("application/x-www-form-urlencoded")
+            .formParam("username", LOGIN)
+            .formParam("password", PASSWORD)
+            .post("/api/authentication");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        String session = cookieValue(response, SESSION);
+        assertThat(session).isNotEqualTo(previous);
+        assertThat(withSession(previous).get("/api/account").statusCode()).isEqualTo(401);
+        assertThat(withSession(session).get("/api/account").statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    public void loginDoesNotKeepAnIdentifierGivenByTheClient() {
+        Response response = withSession("chosen-by-the-client")
+            .contentType("application/x-www-form-urlencoded")
+            .formParam("username", LOGIN)
+            .formParam("password", PASSWORD)
+            .post("/api/authentication");
+
+        assertThat(cookieValue(response, SESSION)).isNotEqualTo("chosen-by-the-client");
+        assertThat(withSession("chosen-by-the-client").get("/api/account").statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    public void logoutDeletesTheSessionAndExpiresItsCookies() {
+        Response login = login(LOGIN, PASSWORD, true);
+        String session = cookieValue(login, SESSION);
+        String rememberMe = cookieValue(login, REMEMBER_ME);
+
+        Response response = withSession(session).cookie(REMEMBER_ME, rememberMe).post("/api/logout");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(expires(response, SESSION)).isTrue();
+        assertThat(expires(response, CSRF_COOKIE)).isTrue();
+        assertThat(expires(response, REMEMBER_ME)).isTrue();
+        assertThat(withSession(session).get("/api/account").statusCode()).isEqualTo(401);
+        assertThat(withCsrf().cookie(REMEMBER_ME, rememberMe).get("/api/account").statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    public void logoutWithoutSession() {
+        assertThat(withCsrf().post("/api/logout").statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    public void theAuthenticationOfTheRequest() {
+        assertThat(withCsrf().get("/api/authenticate").statusCode()).isEqualTo(401);
+        assertThat(withSession(SessionTestUtil.session(LOGIN)).get("/api/authenticate").statusCode()).isEqualTo(204);
+        // The login is the form of /api/authentication
+        assertThat(withCsrf().contentType("application/json").body("{}").post("/api/authenticate").statusCode()).isEqualTo(405);
+    }
+}

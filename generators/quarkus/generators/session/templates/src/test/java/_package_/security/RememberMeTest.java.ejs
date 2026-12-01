@@ -1,0 +1,315 @@
+<%#
+ Copyright 2020-2026 the original author or authors from the JHipster project.
+
+ This file is part of the JHipster project, see https://www.jhipster.tech/
+ for more information.
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+-%>
+package <%= packageName %>.security;
+
+import static <%= packageName %>.SessionTestUtil.PASSWORD;
+import static <%= packageName %>.SessionTestUtil.REMEMBER_ME;
+import static <%= packageName %>.SessionTestUtil.SESSION;
+import static <%= packageName %>.SessionTestUtil.cookieValue;
+import static <%= packageName %>.SessionTestUtil.expires;
+import static <%= packageName %>.SessionTestUtil.login;
+import static <%= packageName %>.SessionTestUtil.setCookie;
+import static <%= packageName %>.SessionTestUtil.withCsrf;
+import static <%= packageName %>.SessionTestUtil.withSession;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import <%= packageName %>.SessionTestUtil;
+import <%= packageName %>.TestUtil;
+import <%= packageName %>.domain.PersistentToken;
+import <%= packageName %>.repository.PersistentTokenRepository;
+<%_ if (databaseTypeSql) { _%>
+import io.quarkus.narayana.jta.QuarkusTransaction;
+<%_ } _%>
+import io.quarkus.test.common.http.TestHTTPResource;
+import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.response.Response;
+import jakarta.inject.Inject;
+import java.io.OutputStream;
+import java.net.Socket;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.Supplier;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Tests of the remember-me login ({@link RememberMeService}): its cookie, the hash of its validator, its rotation, the
+ * grace of the previous validator, the theft of a cookie, and its deletions.
+ */
+@QuarkusTest
+public class RememberMeTest {
+
+    private static final String LOGIN = "user-remember-me";
+
+    @Inject
+    PersistentTokenRepository persistentTokenRepository;
+
+    @TestHTTPResource("/")
+    URL base;
+
+    @BeforeEach
+    public void initTest() {
+        SessionTestUtil.withoutDefaultCsrf();
+        SessionTestUtil.createUser(LOGIN);
+    }
+
+    @AfterEach
+    public void cleanUpTest() {
+        TestUtil.deleteCreated();
+    }
+
+    private <T> T inTransaction(Supplier<T> work) {
+<%_ if (databaseTypeSql) { _%>
+        return QuarkusTransaction.requiringNew().call(work::get);
+<%_ } else { _%>
+        return work.get();
+<%_ } _%>
+    }
+
+    private Optional<PersistentToken> token(String series) {
+        return inTransaction(() -> persistentTokenRepository.findByIdOptional(series));
+    }
+
+    /** The cookie of a remember-me login. */
+    private static String rememberMe() {
+        Response response = login(LOGIN, PASSWORD, true);
+        assertThat(response.statusCode()).isEqualTo(200);
+        return cookieValue(response, REMEMBER_ME);
+    }
+
+    private static String series(String cookie) {
+        return cookie.substring(0, cookie.indexOf(':'));
+    }
+
+    /** A request of the API with a remember-me cookie only. */
+    private static Response withRememberMe(String cookie) {
+        return withCsrf().cookie(REMEMBER_ME, cookie).get("/api/account");
+    }
+
+    @Test
+    public void loginAskingForItGivesTheCookieAndKeepsOnlyTheHashOfItsValidator() {
+        Response response = login(LOGIN, PASSWORD, true);
+
+        assertThat(setCookie(response, REMEMBER_ME)).hasValueSatisfying(cookie ->
+            assertThat(cookie).containsIgnoringCase("HttpOnly").contains("Max-Age=2678400").contains("Path=/")
+        );
+        String cookie = cookieValue(response, REMEMBER_ME);
+        String validator = cookie.substring(cookie.indexOf(':') + 1);
+        PersistentToken token = token(series(cookie)).orElseThrow();
+        assertThat(token.getTokenValue()).hasSize(20).isNotEqualTo(validator);
+        assertThat(validator).doesNotContain(token.getTokenValue());
+        assertThat(token.getTokenDate()).isEqualTo(LocalDate.now());
+        assertThat(token.getIpAddress()).isNotBlank();
+        assertThat(token.getUserAgent()).isNotBlank();
+    }
+
+    @Test
+    public void loginNotAskingForItGivesNoCookie() {
+        assertThat(setCookie(login(LOGIN, PASSWORD, false), REMEMBER_ME)).isEmpty();
+        assertThat(
+            setCookie(
+                withCsrf()
+                    .contentType("application/x-www-form-urlencoded")
+                    .formParam("username", LOGIN)
+                    .formParam("password", PASSWORD)
+                    .formParam(REMEMBER_ME, "false")
+                    .post("/api/authentication"),
+                REMEMBER_ME
+            )
+        ).isEmpty();
+    }
+
+    @Test
+    public void theCookieAloneLogsInInANewSessionAndIsRotated() {
+        String cookie = rememberMe();
+        String hash = token(series(cookie)).orElseThrow().getTokenValue();
+
+        Response response = withRememberMe(cookie);
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.jsonPath().getString("login")).isEqualTo(LOGIN);
+        String rotated = cookieValue(response, REMEMBER_ME);
+        assertThat(series(rotated)).isEqualTo(series(cookie));
+        assertThat(rotated).isNotEqualTo(cookie);
+        assertThat(token(series(cookie)).orElseThrow().getTokenValue()).isNotEqualTo(hash);
+        assertThat(setCookie(response, SESSION)).hasValueSatisfying(session -> assertThat(session).containsIgnoringCase("HttpOnly"));
+        assertThat(withSession(cookieValue(response, SESSION)).get("/api/account").statusCode()).isEqualTo(200);
+        assertThat(withRememberMe(rotated).statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    public void theCookieWithAnUnknownSessionLogsIn() {
+        String cookie = rememberMe();
+
+        assertThat(withCsrf().cookie(SESSION, "ended").cookie(REMEMBER_ME, cookie).get("/api/account").statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    public void theCookieLogsInOnTheApiOnly() {
+        String cookie = rememberMe();
+
+        Response response = withCsrf().cookie(REMEMBER_ME, cookie).get("/nothing");
+
+        assertThat(setCookie(response, SESSION)).isEmpty();
+        assertThat(setCookie(response, REMEMBER_ME)).isEmpty();
+    }
+
+    @Test
+    public void thePreviousValueStaysValidForFiveSecondsThenDeletesTheLogin() throws InterruptedException {
+        String cookie = rememberMe();
+        String rotated = cookieValue(withRememberMe(cookie), REMEMBER_ME);
+
+        // A request the browser sent at the same time
+        assertThat(withRememberMe(cookie).statusCode()).isEqualTo(200);
+        Thread.sleep(RememberMeService.PREVIOUS_VALIDATOR_VALIDITY.toMillis() + 1000);
+
+        // A copy of the cookie, used after its owner: the login is deleted
+        Response response = withRememberMe(cookie);
+        assertThat(response.statusCode()).isEqualTo(401);
+        assertThat(expires(response, REMEMBER_ME)).isTrue();
+        assertThat(token(series(cookie))).isEmpty();
+        assertThat(withRememberMe(rotated).statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    public void anInvalidCookieLogsNoOneInAndIsExpired() {
+        for (String cookie : new String[] { "nothing", "unknown:series", ":", "a:b:c" }) {
+            Response response = withRememberMe(cookie);
+
+            assertThat(response.statusCode()).as(cookie).isEqualTo(401);
+            assertThat(expires(response, REMEMBER_ME)).as(cookie).isTrue();
+        }
+    }
+
+    @Test
+    public void anExpiredLoginLogsNoOneIn() {
+        String cookie = rememberMe();
+        inTransaction(() -> {
+            PersistentToken token = persistentTokenRepository.findByIdOptional(series(cookie)).orElseThrow();
+            token.setTokenDate(LocalDate.now().minusDays(RememberMeService.TOKEN_VALIDITY_DAYS + 1));
+<%_ if (databaseTypeMongodb) { _%>
+            persistentTokenRepository.update(token);
+<%_ } _%>
+            return token;
+        });
+
+        assertThat(withRememberMe(cookie).statusCode()).isEqualTo(401);
+        assertThat(token(series(cookie))).isEmpty();
+    }
+
+    @Test
+    public void withoutUserAgent() throws Exception {
+        String form = "username=" + LOGIN + "&password=" + PASSWORD + "&remember-me=true";
+        String response;
+        try (Socket socket = new Socket(base.getHost(), base.getPort())) {
+            OutputStream output = socket.getOutputStream();
+            output.write(
+                (
+                    "POST /api/authentication HTTP/1.1\r\nHost: " +
+                    base.getHost() +
+                    "\r\nContent-Type: application/x-www-form-urlencoded\r\nCookie: XSRF-TOKEN=t\r\nX-XSRF-TOKEN: t\r\nContent-Length: " +
+                    form.length() +
+                    "\r\nConnection: close\r\n\r\n" +
+                    form
+                ).getBytes(StandardCharsets.US_ASCII)
+            );
+            output.flush();
+            response = new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        }
+        assertThat(response).startsWith("HTTP/1.1 200");
+        int start = response.indexOf("remember-me=") + "remember-me=".length();
+        String cookie = response.substring(start, response.indexOf(';', start));
+
+        assertThat(token(series(cookie)).orElseThrow().getUserAgent()).isNull();
+    }
+
+    @Test
+    public void logoutDeletesTheLoginOfItsCookie() {
+        Response login = login(LOGIN, PASSWORD, true);
+        String cookie = cookieValue(login, REMEMBER_ME);
+
+        Response response = withSession(cookieValue(login, SESSION)).cookie(REMEMBER_ME, cookie).post("/api/logout");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(expires(response, REMEMBER_ME)).isTrue();
+        assertThat(token(series(cookie))).isEmpty();
+    }
+
+    @Test
+    public void aChangeOfThePasswordDeletesTheLogins() {
+        String cookie = rememberMe();
+
+        Response response = withSession(SessionTestUtil.session(LOGIN))
+            .contentType("application/json")
+            .body(TestUtil.json(Map.of("currentPassword", PASSWORD, "newPassword", "new password")))
+            .post("/api/account/change-password");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(token(series(cookie))).isEmpty();
+        assertThat(withRememberMe(cookie).statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    public void theDeactivationDeletesTheLogins() {
+        String cookie = rememberMe();
+        Map<String, Object> user = TestUtil.readMap(TestUtil.asAdmin().get("/api/admin/users/" + LOGIN));
+        user.put("activated", false);
+
+        assertThat(
+            TestUtil.asAdmin()
+                .contentType("application/json")
+                .body(TestUtil.json(user))
+                .put("/api/admin/users/" + LOGIN)
+                .statusCode()
+        ).isEqualTo(200);
+        assertThat(token(series(cookie))).isEmpty();
+    }
+
+    @Test
+    public void anUpdateKeepingTheUserActivatedKeepsTheLogins() {
+        String cookie = rememberMe();
+        Map<String, Object> user = TestUtil.readMap(TestUtil.asAdmin().get("/api/admin/users/" + LOGIN));
+        user.put("firstName", "Other");
+
+        assertThat(
+            TestUtil.asAdmin()
+                .contentType("application/json")
+                .body(TestUtil.json(user))
+                .put("/api/admin/users/" + LOGIN)
+                .statusCode()
+        ).isEqualTo(200);
+        assertThat(token(series(cookie))).isPresent();
+    }
+
+    @Test
+    public void theDeletionOfTheUserDeletesTheLogins() {
+        String cookie = rememberMe();
+
+        assertThat(
+            TestUtil.asAdmin()
+                .delete("/api/admin/users/" + LOGIN)
+                .statusCode()
+        ).isEqualTo(204);
+        assertThat(token(series(cookie))).isEmpty();
+    }
+}

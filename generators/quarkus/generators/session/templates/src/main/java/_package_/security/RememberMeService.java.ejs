@@ -1,0 +1,315 @@
+<%#
+ Copyright 2020-2026 the original author or authors from the JHipster project.
+
+ This file is part of the JHipster project, see https://www.jhipster.tech/
+ for more information.
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+-%>
+package <%= packageName %>.security;
+
+import <%= packageName %>.config.JHipsterProperties;
+import <%= packageName %>.domain.Authority;
+import <%= packageName %>.domain.PersistentToken;
+import <%= packageName %>.domain.User;
+import <%= packageName %>.repository.PersistentTokenRepository;
+import <%= packageName %>.repository.UserRepository;
+<%_ if (databaseTypeSql) { _%>
+import io.quarkus.narayana.jta.QuarkusTransaction;
+<%_ } _%>
+import io.vertx.core.http.HttpServerRequest;
+import io.vertx.core.net.SocketAddress;
+import jakarta.enterprise.context.ApplicationScoped;
+<%_ if (databaseTypeSql) { _%>
+import jakarta.transaction.Transactional;
+<%_ } _%>
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+
+/**
+ * The remember-me login: a cookie of its own, apart from the session, which logs the user in again once the session is
+ * gone.
+ * <p>
+ * The login of a form asking for it ({@code remember-me}) gives the cookie {@code remember-me}, {@code series:validator}:
+ * the series identifies the login in the database, which keeps only a hash of the validator (an HMAC with the key
+ * {@code jhipster.security.remember-me.key}), so that a copy of the table logs no one in. A request of the API with the
+ * cookie and no session logs the user in, in a new session, and gets a new validator for the same series (the previous
+ * one still valid for 5 seconds, for the requests the browser sent at the same time); a validator that is neither the
+ * current one nor that previous one is a copy of a cookie used after its owner, and deletes the series. A login is
+ * valid for 31 days after its last use. The logout deletes the login of its cookie; a change of the password, its
+ * reset, the deactivation and the deletion of the user delete all of the user's.
+ * <p>
+ * The cookie is {@code HttpOnly}, with the attributes of the cookie of the session ({@link SessionCookies}). Neither
+ * the validator nor its hash is ever logged.
+ */
+@ApplicationScoped
+public class RememberMeService {
+
+    /** The days a login stays valid after its last use. */
+    public static final int TOKEN_VALIDITY_DAYS = 31;
+
+    /** How long the validator replaced by a rotation stays valid, for the requests sent at the same time. */
+    static final Duration PREVIOUS_VALIDATOR_VALIDITY = Duration.ofSeconds(5);
+
+    private static final Set<String> REQUESTED = Set.of("true", "on", "yes", "1");
+
+    /** 15 bytes: a series of 20 characters, the size of its column. */
+    private static final int SERIES_BYTES = 15;
+
+    private static final int VALIDATOR_BYTES = 32;
+
+    /** The hash kept, 15 bytes of the HMAC of the validator: 20 characters, the size of its column. */
+    private static final int HASH_BYTES = 15;
+
+    private final SecureRandom random = new SecureRandom();
+
+    private final Map<String, PreviousValidator> previousValidators = new ConcurrentHashMap<>();
+
+    private final PersistentTokenRepository persistentTokenRepository;
+
+    private final UserRepository userRepository;
+
+    private final SecretKeySpec key;
+
+    public RememberMeService(
+        PersistentTokenRepository persistentTokenRepository,
+        UserRepository userRepository,
+        JHipsterProperties jHipsterProperties
+    ) {
+        this.persistentTokenRepository = persistentTokenRepository;
+        this.userRepository = userRepository;
+        this.key = new SecretKeySpec(jHipsterProperties.security().rememberMe().key().getBytes(StandardCharsets.UTF_8), "HmacSHA256");
+    }
+
+    /** The client of a request: the address of its connection (or the one a declared proxy forwards), its user agent. */
+    public record Client(String ipAddress, String userAgent, boolean secure) {
+        public static Client of(HttpServerRequest request) {
+            SocketAddress address = request.remoteAddress();
+            String ipAddress = address == null ? null : (address.hostAddress() != null ? address.hostAddress() : address.host());
+            // null without the header
+            return new Client(ipAddress, request.getHeader("User-Agent"), SessionCookies.isSecure(request));
+        }
+    }
+
+    /** A user logged in again by its remember-me login, with the new value of the cookie. */
+    public record RememberedLogin(String login, Set<String> authorities, String cookieValue) {}
+
+    /**
+     * Whether the parameter {@code remember-me} of the form of the login asks for the remember-me login.
+     */
+    public static boolean isRequested(String parameter) {
+        return parameter != null && REQUESTED.contains(parameter.toLowerCase());
+    }
+
+    /**
+     * Creates the remember-me login of a user who has just logged in.
+     *
+     * @return the value of the cookie of the login.
+     */
+<%_ if (databaseTypeSql) { _%>
+    @Transactional
+<%_ } _%>
+    public String loginSuccess(String login, Client client) {
+        User user = userRepository.findOneByLogin(login).orElseThrow();
+        PersistentToken token = new PersistentToken();
+        token.setSeries(randomText(SERIES_BYTES));
+<%_ if (databaseTypeSql) { _%>
+        token.setUser(user);
+<%_ } else { _%>
+        token.setUserId(user.getId());
+<%_ } _%>
+        String validator = randomText(VALIDATOR_BYTES);
+        update(token, validator, client);
+        persistentTokenRepository.persist(token);
+        return token.getSeries() + ":" + validator;
+    }
+
+    /**
+     * Logs in the user of the cookie of a remember-me login, giving it a new validator.
+     *
+     * @return the user and the new value of the cookie, empty when the cookie logs no one in.
+     */
+    public synchronized Optional<RememberedLogin> autoLogin(String cookieValue, Client client) {
+        Instant now = Instant.now();
+        previousValidators.values().removeIf(previous -> previous.expiresAt().isBefore(now));
+        String[] parts = cookieValue.split(":", -1);
+        if (parts.length != 2 || parts[0].isEmpty() || parts[1].isEmpty()) {
+            return Optional.empty();
+        }
+        String series = parts[0];
+        String hash = hash(parts[1]);
+        return inTransaction(() -> {
+            PreviousValidator previous = previousValidators.get(series);
+            if (previous != null && matches(previous.hash(), hash)) {
+                // A request sent with the validator just replaced: logged in, the new validator already given
+                return activatedUser(previous.login()).map(user -> rememberedLogin(user, previous.cookieValue()));
+            }
+            Optional<PersistentToken> found = persistentTokenRepository.findByIdOptional(series);
+            if (found.isEmpty()) {
+                return Optional.empty();
+            }
+            PersistentToken token = found.orElseThrow();
+            if (!matches(token.getTokenValue(), hash)) {
+                // The series with another validator: a copy of the cookie, used after its owner (or the reverse)
+                delete(token);
+                return Optional.empty();
+            }
+            if (token.getTokenDate() == null || token.getTokenDate().plusDays(TOKEN_VALIDITY_DAYS).isBefore(LocalDate.now())) {
+                delete(token);
+                return Optional.empty();
+            }
+            Optional<User> user = userOf(token).flatMap(owner -> activatedUser(owner.getLogin()));
+            if (user.isEmpty()) {
+                return Optional.empty();
+            }
+            String validator = randomText(VALIDATOR_BYTES);
+            update(token, validator, client);
+<%_ if (databaseTypeMongodb) { _%>
+            persistentTokenRepository.update(token);
+<%_ } _%>
+            String newValue = series + ":" + validator;
+            previousValidators.put(
+                series,
+                new PreviousValidator(hash, user.orElseThrow().getLogin(), newValue, now.plus(PREVIOUS_VALIDATOR_VALIDITY))
+            );
+            return user.map(owner -> rememberedLogin(owner, newValue));
+        });
+    }
+
+    /**
+     * Deletes the remember-me login of a cookie, when the cookie is valid: its validator the current one, or the one
+     * just replaced.
+     */
+    public synchronized void logout(String cookieValue) {
+        String[] parts = cookieValue.split(":", -1);
+        if (parts.length != 2 || parts[0].isEmpty()) {
+            return;
+        }
+        String hash = hash(parts[1]);
+        PreviousValidator previous = previousValidators.get(parts[0]);
+        inTransaction(() -> {
+            persistentTokenRepository
+                .findByIdOptional(parts[0])
+                .filter(token -> matches(token.getTokenValue(), hash) || (previous != null && matches(previous.hash(), hash)))
+                .ifPresent(this::delete);
+            return null;
+        });
+    }
+
+    /**
+     * Deletes every remember-me login of a user: its password changed or reset, the user deactivated or deleted.
+     */
+<%_ if (databaseTypeSql) { _%>
+    @Transactional
+<%_ } _%>
+    public synchronized void deleteLogins(User user) {
+        // One by one, so that none is left in the persistence context to refer to a deleted user
+        persistentTokenRepository.findByUser(user).forEach(this::delete);
+    }
+
+    /**
+     * Deletes a remember-me login of a user, by its series: nothing for the series of another user.
+     */
+<%_ if (databaseTypeSql) { _%>
+    @Transactional
+<%_ } _%>
+    public synchronized void deleteLogin(User user, String series) {
+        persistentTokenRepository
+            .findByUser(user)
+            .stream()
+            .filter(token -> token.getSeries().equals(series))
+            .findAny()
+            .ifPresent(this::delete);
+    }
+
+    private void update(PersistentToken token, String validator, Client client) {
+        token.setTokenValue(hash(validator));
+        token.setTokenDate(LocalDate.now());
+        token.setIpAddress(client.ipAddress());
+        token.setUserAgent(client.userAgent());
+    }
+
+    private static boolean matches(String storedHash, String hash) {
+        return (
+            storedHash != null &&
+            MessageDigest.isEqual(storedHash.getBytes(StandardCharsets.US_ASCII), hash.getBytes(StandardCharsets.US_ASCII))
+        );
+    }
+
+    private void delete(PersistentToken token) {
+        persistentTokenRepository.delete(token);
+        previousValidators.remove(token.getSeries());
+    }
+
+    private Optional<User> userOf(PersistentToken token) {
+<%_ if (databaseTypeSql) { _%>
+        return Optional.ofNullable(token.getUser());
+<%_ } else { _%>
+        return token.getUserId() == null ? Optional.empty() : userRepository.findByIdOptional(token.getUserId());
+<%_ } _%>
+    }
+
+    private Optional<User> activatedUser(String login) {
+        return userRepository.findOneWithAuthoritiesByLogin(login).filter(User::isActivated);
+    }
+
+    private static RememberedLogin rememberedLogin(User user, String cookieValue) {
+        return new RememberedLogin(
+            user.getLogin(),
+            user.getAuthorities().stream().map(Authority::getName).collect(Collectors.toSet()),
+            cookieValue
+        );
+    }
+
+    private static <T> T inTransaction(Supplier<T> work) {
+<%_ if (databaseTypeSql) { _%>
+        return QuarkusTransaction.joiningExisting().call(work::get);
+<%_ } else { _%>
+        return work.get();
+<%_ } _%>
+    }
+
+    private String randomText(int bytes) {
+        byte[] value = new byte[bytes];
+        random.nextBytes(value);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(value);
+    }
+
+    private String hash(String validator) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(key);
+            byte[] digest = mac.doFinal(validator.getBytes(StandardCharsets.UTF_8));
+            return Base64.getUrlEncoder().withoutPadding().encodeToString(Arrays.copyOf(digest, HASH_BYTES));
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private record PreviousValidator(String hash, String login, String cookieValue, Instant expiresAt) {}
+}

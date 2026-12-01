@@ -1,0 +1,92 @@
+<%#
+ Copyright 2020-2026 the original author or authors from the JHipster project.
+
+ This file is part of the JHipster project, see https://www.jhipster.tech/
+ for more information.
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+-%>
+package <%= packageName %>.web.rest;
+
+import <%= packageName %>.domain.PersistentToken;
+import <%= packageName %>.repository.PersistentTokenRepository;
+import <%= packageName %>.repository.UserRepository;
+import <%= packageName %>.security.RememberMeService;
+import <%= packageName %>.security.SecurityUtils;
+import io.quarkus.security.Authenticated;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.ws.rs.DELETE;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.PathParam;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
+import java.util.List;
+
+/**
+ * The remember-me logins of the current user, the sessions its account lists.
+ */
+@Path("/api/account/sessions")
+@ApplicationScoped
+@Authenticated
+public class AccountSessionResource {
+
+    private final PersistentTokenRepository persistentTokenRepository;
+
+    private final UserRepository userRepository;
+
+    private final RememberMeService rememberMeService;
+
+    public AccountSessionResource(
+        PersistentTokenRepository persistentTokenRepository,
+        UserRepository userRepository,
+        RememberMeService rememberMeService
+    ) {
+        this.persistentTokenRepository = persistentTokenRepository;
+        this.userRepository = userRepository;
+        this.rememberMeService = rememberMeService;
+    }
+
+    /**
+     * {@code GET /account/sessions} : the remember-me logins of the current user.
+     *
+     * @return the series, the date of the last use, the IP address and the user agent of each one.
+     */
+    @GET
+    @Produces(MediaType.APPLICATION_JSON)
+    public List<PersistentToken> getCurrentSessions() {
+        return SecurityUtils.getCurrentUserLogin()
+            .flatMap(userRepository::findOneByLogin)
+            .map(persistentTokenRepository::findByUser)
+            .orElse(List.of());
+    }
+
+    /**
+     * {@code DELETE /account/sessions/{series}} : invalidates a remember-me login of the current user.
+     * <p>
+     * The series of another user, or an unknown one, deletes nothing. The session of the browser that had the login
+     * goes on until it ends: only its remember-me login no longer works.
+     *
+     * @param series the series of the login.
+     * @return {@code 200 (OK)}, without body.
+     */
+    @DELETE
+    @Path("/{series}")
+    public Response invalidateSession(@PathParam("series") String series) {
+        SecurityUtils.getCurrentUserLogin()
+            .flatMap(userRepository::findOneByLogin)
+            .ifPresent(user -> rememberMeService.deleteLogin(user, series));
+        return Response.ok().build();
+    }
+}

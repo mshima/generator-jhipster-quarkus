@@ -114,7 +114,15 @@ public class AccountResourceTest {
     }
 
     private static Response authenticate(String login, String password) {
+<%_ if (authenticationTypeSession) { _%>
+        return given()
+            .contentType("application/x-www-form-urlencoded")
+            .formParam("username", login)
+            .formParam("password", password)
+            .post("/api/authentication");
+<%_ } else { _%>
         return post("/api/authenticate", Map.of("username", login, "password", password));
+<%_ } _%>
     }
 
     private static void assertAccountResourceRequestInvalid(Response response) {
@@ -142,7 +150,11 @@ public class AccountResourceTest {
         Response response = given().get("/api/account");
 
         assertThat(response.statusCode()).isEqualTo(401);
+<%_ if (authenticationTypeSession) { _%>
+        assertThat(response.header("WWW-Authenticate")).isNull();
+<%_ } else { _%>
         assertThat(response.header("WWW-Authenticate")).startsWith("Bearer");
+<%_ } _%>
     }
 
     @Test

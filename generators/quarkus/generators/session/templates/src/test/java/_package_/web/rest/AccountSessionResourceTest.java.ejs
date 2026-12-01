@@ -1,0 +1,133 @@
+<%#
+ Copyright 2020-2026 the original author or authors from the JHipster project.
+
+ This file is part of the JHipster project, see https://www.jhipster.tech/
+ for more information.
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+-%>
+package <%= packageName %>.web.rest;
+
+import static <%= packageName %>.SessionTestUtil.PASSWORD;
+import static <%= packageName %>.SessionTestUtil.REMEMBER_ME;
+import static <%= packageName %>.SessionTestUtil.SESSION;
+import static <%= packageName %>.SessionTestUtil.cookieValue;
+import static <%= packageName %>.SessionTestUtil.login;
+import static <%= packageName %>.SessionTestUtil.withCsrf;
+import static <%= packageName %>.SessionTestUtil.withSession;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import <%= packageName %>.SessionTestUtil;
+import <%= packageName %>.TestUtil;
+import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.response.Response;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Tests of the sessions of the account ({@link AccountSessionResource}): the remember-me logins of the current user.
+ */
+@QuarkusTest
+public class AccountSessionResourceTest {
+
+    private static final String LOGIN = "user-account-sessions";
+
+    private static final String OTHER_LOGIN = "user-account-sessions-other";
+
+    @BeforeEach
+    public void initTest() {
+        SessionTestUtil.withoutDefaultCsrf();
+        SessionTestUtil.createUser(LOGIN);
+        SessionTestUtil.createUser(OTHER_LOGIN);
+    }
+
+    @AfterEach
+    public void cleanUpTest() {
+        TestUtil.deleteCreated();
+    }
+
+    /** The session and the remember-me cookie of a login asking for it. */
+    private static String[] rememberedLogin(String login) {
+        Response response = login(login, PASSWORD, true);
+        assertThat(response.statusCode()).isEqualTo(200);
+        return new String[] { cookieValue(response, SESSION), cookieValue(response, REMEMBER_ME) };
+    }
+
+    private static String series(String cookie) {
+        return cookie.substring(0, cookie.indexOf(':'));
+    }
+
+    private static List<Map<String, Object>> sessions(String session) {
+        Response response = withSession(session).get("/api/account/sessions");
+        assertThat(response.statusCode()).isEqualTo(200);
+        return response.jsonPath().getList("$");
+    }
+
+    @Test
+    public void listsOnlyTheLoginsOfTheUser() {
+        String[] login = rememberedLogin(LOGIN);
+        rememberedLogin(OTHER_LOGIN);
+
+        List<Map<String, Object>> sessions = sessions(login[0]);
+
+        assertThat(sessions).hasSize(1);
+        Map<String, Object> token = sessions.get(0);
+        assertThat(token.get("series")).isEqualTo(series(login[1]));
+        assertThat(token.get("tokenDate")).isEqualTo(LocalDate.now().toString());
+        assertThat(token.get("ipAddress")).isNotNull();
+        assertThat(token.get("userAgent")).isNotNull();
+        assertThat(token).doesNotContainKeys("tokenValue", "user", "userId");
+    }
+
+    @Test
+    public void deletingTheLoginOfAnotherUserDeletesNothing() {
+        String[] login = rememberedLogin(LOGIN);
+        String[] other = rememberedLogin(OTHER_LOGIN);
+
+        assertThat(
+            withSession(login[0])
+                .delete("/api/account/sessions/" + series(other[1]))
+                .statusCode()
+        ).isEqualTo(200);
+        assertThat(withSession(login[0]).delete("/api/account/sessions/unknown").statusCode()).isEqualTo(200);
+
+        assertThat(sessions(other[0])).hasSize(1);
+        assertThat(sessions(login[0])).hasSize(1);
+    }
+
+    @Test
+    public void deletingALoginOfTheUserInvalidatesIt() {
+        String[] login = rememberedLogin(LOGIN);
+
+        assertThat(
+            withSession(login[0])
+                .delete("/api/account/sessions/" + series(login[1]))
+                .statusCode()
+        ).isEqualTo(200);
+
+        assertThat(sessions(login[0])).isEmpty();
+        assertThat(withCsrf().cookie(REMEMBER_ME, login[1]).get("/api/account").statusCode()).isEqualTo(401);
+        // The session of the browser goes on until it ends
+        assertThat(withSession(login[0]).get("/api/account").statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    public void anonymousIsRefused() {
+        assertThat(withCsrf().get("/api/account/sessions").statusCode()).isEqualTo(401);
+        assertThat(withCsrf().delete("/api/account/sessions/any").statusCode()).isEqualTo(401);
+    }
+}

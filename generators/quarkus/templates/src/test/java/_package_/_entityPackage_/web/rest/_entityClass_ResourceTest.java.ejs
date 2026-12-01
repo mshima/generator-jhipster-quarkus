@@ -730,7 +730,11 @@ _%>
         Response response = given().get(ENTITY_API_URL);
 
         assertThat(response.statusCode()).isEqualTo(401);
+<%_ if (authenticationTypeSession) { _%>
+        assertThat(response.header("WWW-Authenticate")).isNull();
+<%_ } else { _%>
         assertThat(response.header("WWW-Authenticate")).startsWith("Bearer");
+<%_ } _%>
     }
 <%_ if (paginated) { _%>
   <%_ if (writable) { _%>

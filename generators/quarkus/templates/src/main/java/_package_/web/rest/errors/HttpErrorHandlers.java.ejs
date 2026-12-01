@@ -18,7 +18,9 @@
 -%>
 package <%= packageName %>.web.rest.errors;
 
+<%_ if (!authenticationTypeSession) { _%>
 import <%= packageName %>.security.BearerChallenge;
+<%_ } _%>
 import io.quarkus.runtime.configuration.ConfigUtils;
 import io.quarkus.security.AuthenticationCompletionException;
 import io.quarkus.security.AuthenticationFailedException;
@@ -64,6 +66,13 @@ public class HttpErrorHandlers {
 <%_ } _%>
         if (failure instanceof AuthenticationRedirectException || failure instanceof AuthenticationCompletionException) {
             context.next();
+<%_ if (authenticationTypeSession) { _%>
+        } else if (failure instanceof AuthenticationFailedException || failure instanceof UnauthorizedException) {
+            // The session has no challenge: its login is a form of the client
+            problem(context, 401, null).send(context);
+        } else if (failure instanceof ForbiddenException) {
+            problem(context, 403, null).send(context);
+<%_ } else { _%>
         } else if (failure instanceof AuthenticationFailedException) {
             problem(context, 401, null)
                 .header("WWW-Authenticate", BearerChallenge.invalidToken(BearerChallenge.baseUrl(context.request()), failure))
@@ -78,6 +87,7 @@ public class HttpErrorHandlers {
                 problem.header("WWW-Authenticate", BearerChallenge.insufficientScope());
             }
             problem.send(context);
+<%_ } _%>
         } else if (failure instanceof HttpException httpException) {
             problem(context, httpException.getStatusCode(), null).send(context);
         } else if (failure == null) {

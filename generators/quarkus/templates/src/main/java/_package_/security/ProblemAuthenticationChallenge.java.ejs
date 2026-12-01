@@ -36,7 +36,11 @@ import java.util.Set;
 
 /**
  * The challenge of a request without credentials where the path rules need them: {@code 401} with the problem JSON
+<%_ if (authenticationTypeSession) { _%>
+ * of the API.
+<%_ } else { _%>
  * of the API and the {@code WWW-Authenticate} of a bearer token (RFC 6750, RFC 9728), whatever the mechanism.
+<%_ } _%>
  */
 @Decorator
 @Priority(10)
@@ -52,7 +56,10 @@ public class ProblemAuthenticationChallenge implements HttpAuthenticationMechani
     @Override
     public Uni<SecurityIdentity> authenticate(RoutingContext context, IdentityProviderManager identityProviderManager) {
         // The failure of a token sent, for the challenge: invalid or expired
-        return delegate.authenticate(context, identityProviderManager).onFailure().invoke(failure -> context.put(FAILURE, failure));
+        return delegate
+            .authenticate(context, identityProviderManager)
+            .onFailure()
+            .invoke(failure -> context.put(FAILURE, failure));
     }
 
     @Override
@@ -74,6 +81,11 @@ public class ProblemAuthenticationChallenge implements HttpAuthenticationMechani
             return delegate.sendChallenge(context);
         }
 <%_ } _%>
+<%_ if (authenticationTypeSession) { _%>
+        // The session has no challenge: its login is a form of the client
+        Problem.of(401).detail(Problem.reason(401)).send(context);
+        return Uni.createFrom().item(true);
+<%_ } else { _%>
         String baseUrl = BearerChallenge.baseUrl(context.request());
         Throwable failure = context.get(FAILURE);
         boolean invalidToken = failure != null || BearerChallenge.hasBearerToken(context.request().getHeader("Authorization"));
@@ -86,6 +98,7 @@ public class ProblemAuthenticationChallenge implements HttpAuthenticationMechani
         }
         Problem.of(401).detail(Problem.reason(401)).header("WWW-Authenticate", challenge).send(context);
         return Uni.createFrom().item(true);
+<%_ } _%>
     }
 
     @Override

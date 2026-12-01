@@ -1,0 +1,174 @@
+<%#
+ Copyright 2020-2026 the original author or authors from the JHipster project.
+
+ This file is part of the JHipster project, see https://www.jhipster.tech/
+ for more information.
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+-%>
+package <%= packageName %>.security;
+
+import static <%= packageName %>.SessionTestUtil.CSRF;
+import static <%= packageName %>.SessionTestUtil.CSRF_COOKIE;
+import static <%= packageName %>.SessionTestUtil.CSRF_HEADER;
+import static <%= packageName %>.SessionTestUtil.PASSWORD;
+import static <%= packageName %>.SessionTestUtil.SESSION;
+import static <%= packageName %>.SessionTestUtil.cookieValue;
+import static <%= packageName %>.SessionTestUtil.setCookie;
+import static <%= packageName %>.SessionTestUtil.withCsrf;
+import static io.restassured.RestAssured.given;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import <%= packageName %>.SessionTestUtil;
+import <%= packageName %>.TestUtil;
+import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.response.Response;
+import io.restassured.specification.RequestSpecification;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Tests of the CSRF check of the session ({@link CsrfFilter}): the cookie {@code XSRF-TOKEN} echoed in the header
+ * {@code X-XSRF-TOKEN}, on every change, the login and the changes of an anonymous user included, refused with
+ * {@code 403} and no body.
+ */
+@QuarkusTest
+public class CsrfTest {
+
+    private static final String LOGIN = "user-csrf";
+
+    @BeforeEach
+    public void initTest() {
+        SessionTestUtil.withoutDefaultCsrf();
+        SessionTestUtil.createUser(LOGIN);
+    }
+
+    @AfterEach
+    public void cleanUpTest() {
+        TestUtil.deleteCreated();
+    }
+
+    private static RequestSpecification loginRequest() {
+        return given().contentType("application/x-www-form-urlencoded").formParam("username", LOGIN).formParam("password", PASSWORD);
+    }
+
+    private static void assertRefused(Response response, String name) {
+        assertThat(response.statusCode()).as(name).isEqualTo(403);
+        assertThat(response.asString()).as(name).isEmpty();
+    }
+
+    @Test
+    public void anAnswerOfTheApiGivesTheCsrfCookie() {
+        Response response = given().get("/api/account");
+
+        assertThat(response.statusCode()).isEqualTo(401);
+        assertThat(setCookie(response, CSRF_COOKIE)).hasValueSatisfying(cookie ->
+            assertThat(cookie).doesNotContainIgnoringCase("HttpOnly").doesNotContain("Max-Age").contains("Path=/")
+        );
+        // A refusal too
+        assertThat(setCookie(given().post("/api/account"), CSRF_COOKIE)).isPresent();
+    }
+
+    @Test
+    public void theCsrfCookieIsGivenOnlyByTheApi() {
+        assertThat(setCookie(given().get("/management/info"), CSRF_COOKIE)).isEmpty();
+        assertThat(setCookie(given().get("/nothing"), CSRF_COOKIE)).isEmpty();
+        // Nor to a request that has it
+        assertThat(setCookie(withCsrf().get("/api/account"), CSRF_COOKIE)).isEmpty();
+    }
+
+    @Test
+    public void theLoginIsChecked() {
+        assertRefused(loginRequest().post("/api/authentication"), "without the token");
+        assertRefused(loginRequest().cookie(CSRF_COOKIE, CSRF).header(CSRF_HEADER, "wrong").post("/api/authentication"), "a wrong header");
+        assertRefused(loginRequest().header(CSRF_HEADER, CSRF).post("/api/authentication"), "the header only");
+        assertRefused(loginRequest().cookie(CSRF_COOKIE, CSRF).post("/api/authentication"), "the cookie only");
+        assertThat(loginRequest().cookie(CSRF_COOKIE, CSRF).header(CSRF_HEADER, CSRF).post("/api/authentication").statusCode()).isEqualTo(
+            200
+        );
+    }
+
+    @Test
+    public void theChangesOfAnAnonymousUserAreChecked() {
+        assertRefused(given().contentType("application/json").body("{}").post("/api/register"), "register");
+        assertRefused(given().contentType("text/plain").body("a@example.com").post("/api/account/reset-password/init"), "reset");
+        // Past the check, the empty body is invalid
+        assertThat(withCsrf().contentType("application/json").body("{}").post("/api/register").statusCode()).isEqualTo(400);
+    }
+
+    @Test
+    public void aBearerTokenIsNoExemption() {
+        assertRefused(
+            given()
+                .header("Authorization", "Bearer " + "token")
+                .contentType("application/json")
+                .body("{}")
+                .post("/api/account"),
+            "bearer"
+        );
+    }
+
+    @Test
+    public void anyBodyOfAUserWithoutTheTokenIsChecked() {
+        String session = SessionTestUtil.session(LOGIN);
+        Map<String, RequestSpecification> requests = new LinkedHashMap<>();
+        requests.put("POST without body and content type", given().cookie(SESSION, session));
+        requests.put("POST text/plain", given().cookie(SESSION, session).contentType("text/plain").body("text"));
+        requests.put("POST multipart/form-data", given().cookie(SESSION, session).multiPart("a", "b"));
+        requests.put(
+            "POST application/x-www-form-urlencoded",
+            given().cookie(SESSION, session).contentType("application/x-www-form-urlencoded").formParam("a", "b")
+        );
+        requests.put(
+            "POST application/json;charset=UTF-8",
+            given().cookie(SESSION, session).contentType("application/json;charset=UTF-8").body("{}")
+        );
+        requests.forEach((name, request) -> assertRefused(request.post("/api/account"), name));
+        assertRefused(given().cookie(SESSION, session).delete("/api/admin/users/nobody"), "DELETE");
+        assertRefused(given().cookie(SESSION, session).contentType("application/json").body("{}").put("/api/admin/users/nobody"), "PUT");
+    }
+
+    @Test
+    public void theChangesOfAUserAreChecked() {
+        Response login = SessionTestUtil.login(LOGIN, PASSWORD, false);
+        String session = cookieValue(login, SESSION);
+        String token = cookieValue(login, CSRF_COOKIE);
+
+        assertRefused(given().cookie(SESSION, session).post("/api/logout"), "logout without the token");
+        assertRefused(
+            given().cookie(SESSION, session).cookie(CSRF_COOKIE, token).header(CSRF_HEADER, "wrong").post("/api/logout"),
+            "logout with a wrong header"
+        );
+        assertRefused(given().cookie(SESSION, session).header(CSRF_HEADER, token).post("/api/logout"), "logout with the header only");
+        assertRefused(
+            given().cookie(SESSION, session).contentType("application/merge-patch+json").body("{}").patch("/api/account"),
+            "PATCH"
+        );
+        // The token of the login, for several requests
+        RequestSpecification change = given().cookie(SESSION, session).cookie(CSRF_COOKIE, token).header(CSRF_HEADER, token);
+        assertThat(change.contentType("application/json").body("{}").post("/api/account/change-password").statusCode()).isEqualTo(400);
+        assertThat(
+            given().cookie(SESSION, session).cookie(CSRF_COOKIE, token).header(CSRF_HEADER, token).post("/api/logout").statusCode()
+        ).isEqualTo(200);
+    }
+
+    @Test
+    public void aSafeRequestIsNotChecked() {
+        String session = SessionTestUtil.session(LOGIN);
+
+        assertThat(given().cookie(SESSION, session).get("/api/account").statusCode()).isEqualTo(200);
+    }
+}

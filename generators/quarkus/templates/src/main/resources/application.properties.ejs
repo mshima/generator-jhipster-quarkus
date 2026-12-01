@@ -115,6 +115,19 @@ quarkus.security.users.embedded.plain-text=true
 quarkus.http.auth.basic=false
   <%_ } _%>
 
+<%_ } else if (authenticationTypeSession) { _%>
+# The login of a form opens a session the server keeps (security/UserSessions): the cookie JSESSIONID holds only its
+# identifier, HttpOnly, and Secure when the request reached the application by HTTPS (on its own connection, or through
+# a proxy declared below). A session ends after jhipster.security.session.timeout without a request, at the logout, and
+# when the password, the activation, the login or the authorities of its user change. The sessions are kept in memory,
+# by one instance: instances sharing the users must share them too. Each change carries the CSRF token, the cookie
+# XSRF-TOKEN echoed in the header X-XSRF-TOKEN. The remember-me logins are kept in the database, hashed with the key
+# jhipster.security.remember-me.key (in application-secret-samples.properties in development): the application does
+# not start without it.
+quarkus.http.auth.basic=false
+jhipster.security.session.timeout=PT30M
+jhipster.mail.base-url=http://127.0.0.1:8080
+
 <%_ } _%>
 # The access rules by path, checked before the routing, whether the route exists or not: the longest path decides,
 # a rule listing the method of a request before one that lists none, and what no rule allows is denied (401 without
@@ -140,6 +153,14 @@ quarkus.http.auth.permission.swagger-ui.policy=permit
 quarkus.http.auth.permission.authenticate.paths=/api/authenticate
 quarkus.http.auth.permission.authenticate.methods=POST
 quarkus.http.auth.permission.authenticate.policy=permit
+quarkus.http.auth.permission.authenticated.paths=/api/authenticate
+quarkus.http.auth.permission.authenticated.policy=authenticated
+<%_ } else if (authenticationTypeSession) { _%>
+# The login and the logout of the session (public, and POST /api/authenticate, which answers 405); GET /api/authenticate
+# answers whether the request is authenticated
+quarkus.http.auth.permission.authentication.paths=/api/authentication,/api/logout,/api/authenticate
+quarkus.http.auth.permission.authentication.methods=POST
+quarkus.http.auth.permission.authentication.policy=permit
 quarkus.http.auth.permission.authenticated.paths=/api/authenticate
 quarkus.http.auth.permission.authenticated.policy=authenticated
 <%_ } else if (authenticationType === 'oauth2') { _%>
@@ -176,7 +197,7 @@ quarkus.native.additional-build-args=\
     -H:ReflectionConfigurationResources=reflect-config-mongo.json,\
 <%_ } _%>
     --initialize-at-run-time=<%= packageName %>.security.RandomUtil
-<%if (buildTool === 'gradle') { _%>
+<% if (buildTool === 'gradle') { _%>
 
 # Docker image build properties, for more information https://quarkus.io/guides/container-image
 # If you want to change the default group and name value, please check the dedicated documentation here https://quarkus.io/guides/container-image#quarkus-container-image_quarkus.container-image.group

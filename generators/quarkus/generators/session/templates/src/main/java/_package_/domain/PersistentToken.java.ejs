@@ -1,0 +1,185 @@
+<%#
+ Copyright 2020-2026 the original author or authors from the JHipster project.
+
+ This file is part of the JHipster project, see https://www.jhipster.tech/
+ for more information.
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+-%>
+package <%= packageName %>.domain;
+
+import com.fasterxml.jackson.annotation.JsonIgnore;
+<%_ if (databaseTypeSql) { _%>
+import jakarta.persistence.*;
+<%_ } _%>
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import java.io.Serial;
+import java.io.Serializable;
+import java.time.LocalDate;
+import java.util.Objects;
+<%_ if (databaseTypeMongodb) { _%>
+import io.quarkus.mongodb.panache.common.MongoEntity;
+import org.bson.codecs.pojo.annotations.BsonId;
+<%_ } _%>
+
+/**
+ * A remember-me login of a user: its series, the hash of its current validator (never the validator), the date of its
+ * last use, and the address and the user agent of that use. The account lists them as its sessions.
+ */
+<%_ if (databaseTypeSql) { _%>
+@Entity
+@Table(name = "<%= jhiTablePrefix %>_persistent_token")
+<%_ } else if (databaseTypeMongodb) { _%>
+@MongoEntity(collection = "<%= jhiTablePrefix %>_persistent_token")
+<%_ } _%>
+public class PersistentToken implements Serializable {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
+
+    private static final int MAX_USER_AGENT_LENGTH = 255;
+
+    /** An IPv6 address is 39 characters at most. */
+    private static final int MAX_IP_ADDRESS_LENGTH = 39;
+
+<%_ if (databaseTypeSql) { _%>
+    @Id
+    @Column(length = 20)
+<%_ } else { _%>
+    @BsonId
+<%_ } _%>
+    @Size(max = 20)
+    private String series;
+
+    /** The hash of the validator of the cookie, never the validator itself. */
+    @JsonIgnore
+    @NotNull
+    @Size(max = 20)
+<%_ if (databaseTypeSql) { _%>
+    @Column(name = "token_value", length = 20, nullable = false)
+<%_ } _%>
+    private String tokenValue;
+
+<%_ if (databaseTypeSql) { _%>
+    @Column(name = "token_date")
+<%_ } _%>
+    private LocalDate tokenDate;
+
+    @Size(max = MAX_IP_ADDRESS_LENGTH)
+<%_ if (databaseTypeSql) { _%>
+    @Column(name = "ip_address", length = MAX_IP_ADDRESS_LENGTH)
+<%_ } _%>
+    private String ipAddress;
+
+    @Size(max = MAX_USER_AGENT_LENGTH)
+<%_ if (databaseTypeSql) { _%>
+    @Column(name = "user_agent", length = MAX_USER_AGENT_LENGTH)
+<%_ } _%>
+    private String userAgent;
+
+<%_ if (databaseTypeSql) { _%>
+    @JsonIgnore
+    @ManyToOne(fetch = FetchType.LAZY)
+    private User user;
+<%_ } else { _%>
+    /** The id of the user. */
+    @JsonIgnore
+    private <%= user.primaryKey.type %> userId;
+<%_ } _%>
+
+    public String getSeries() {
+        return series;
+    }
+
+    public void setSeries(String series) {
+        this.series = series;
+    }
+
+    public String getTokenValue() {
+        return tokenValue;
+    }
+
+    public void setTokenValue(String tokenValue) {
+        this.tokenValue = tokenValue;
+    }
+
+    public LocalDate getTokenDate() {
+        return tokenDate;
+    }
+
+    public void setTokenDate(LocalDate tokenDate) {
+        this.tokenDate = tokenDate;
+    }
+
+    public String getIpAddress() {
+        return ipAddress;
+    }
+
+    public void setIpAddress(String ipAddress) {
+        this.ipAddress = truncate(ipAddress, MAX_IP_ADDRESS_LENGTH);
+    }
+
+    public String getUserAgent() {
+        return userAgent;
+    }
+
+    public void setUserAgent(String userAgent) {
+        this.userAgent = truncate(userAgent, MAX_USER_AGENT_LENGTH);
+    }
+<%_ if (databaseTypeSql) { _%>
+
+    public User getUser() {
+        return user;
+    }
+
+    public void setUser(User user) {
+        this.user = user;
+    }
+<%_ } else { _%>
+
+    public <%= user.primaryKey.type %> getUserId() {
+        return userId;
+    }
+
+    public void setUserId(<%= user.primaryKey.type %> userId) {
+        this.userId = userId;
+    }
+<%_ } _%>
+
+    private static String truncate(String value, int maxLength) {
+        return value != null && value.length() > maxLength ? value.substring(0, maxLength) : value;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) {
+            return true;
+        }
+        if (!(o instanceof PersistentToken)) {
+            return false;
+        }
+        return series != null && Objects.equals(series, ((PersistentToken) o).series);
+    }
+
+    @Override
+    public int hashCode() {
+        return getClass().hashCode();
+    }
+
+    @Override
+    public String toString() {
+        // Neither the validator nor its hash
+        return "PersistentToken{series='" + series + "', tokenDate=" + tokenDate + ", ipAddress='" + ipAddress + "'}";
+    }
+}

@@ -1,0 +1,130 @@
+<%#
+ Copyright 2020-2026 the original author or authors from the JHipster project.
+
+ This file is part of the JHipster project, see https://www.jhipster.tech/
+ for more information.
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+-%>
+package <%= packageName %>.security;
+
+import io.quarkus.security.AuthenticationFailedException;
+import io.quarkus.security.identity.AuthenticationRequestContext;
+import io.quarkus.security.identity.IdentityProvider;
+import io.quarkus.security.identity.SecurityIdentity;
+import io.quarkus.security.identity.request.BaseAuthenticationRequest;
+import io.quarkus.security.runtime.QuarkusPrincipal;
+import io.quarkus.security.runtime.QuarkusSecurityIdentity;
+import io.smallrye.mutiny.Uni;
+import jakarta.enterprise.context.ApplicationScoped;
+import java.util.Set;
+
+/**
+ * The identity of a request of a session: its user and the authorities the session started with.
+ */
+@ApplicationScoped
+public class SessionIdentityProvider implements IdentityProvider<SessionIdentityProvider.SessionRequest> {
+
+    /** The credential of a request of an open session. */
+    public static final class SessionRequest extends BaseAuthenticationRequest {
+
+        private final UserSessions.UserSession session;
+
+        public SessionRequest(UserSessions.UserSession session) {
+            this.session = session;
+        }
+
+        public UserSessions.UserSession session() {
+            return session;
+        }
+    }
+
+    /** The credential of a request of a remember-me login, without session. */
+    public static final class RememberMeRequest extends BaseAuthenticationRequest {
+
+        private final String cookieValue;
+
+        private final RememberMeService.Client client;
+
+        public RememberMeRequest(String cookieValue, RememberMeService.Client client) {
+            this.cookieValue = cookieValue;
+            this.client = client;
+        }
+
+        public String cookieValue() {
+            return cookieValue;
+        }
+
+        public RememberMeService.Client client() {
+            return client;
+        }
+    }
+
+    /** The attribute of the identity of a remember-me login holding the new value of its cookie. */
+    public static final String REMEMBER_ME_COOKIE_ATTRIBUTE = "remember-me.cookie";
+
+    @Override
+    public Class<SessionRequest> getRequestType() {
+        return SessionRequest.class;
+    }
+
+    @Override
+    public Uni<SecurityIdentity> authenticate(SessionRequest request, AuthenticationRequestContext context) {
+        UserSessions.UserSession session = request.session();
+        return Uni.createFrom().item(identity(session.login(), session.authorities(), session.id()));
+    }
+
+    static SecurityIdentity identity(String login, Set<String> authorities, String sessionId) {
+        return QuarkusSecurityIdentity.builder()
+            .setPrincipal(new QuarkusPrincipal(login))
+            .addRoles(authorities)
+            .addAttribute(UserSessions.SESSION_ATTRIBUTE, sessionId)
+            .build();
+    }
+
+    /**
+     * The identity of a remember-me login: the user of a valid cookie, read from the database, with the new value of
+     * the cookie. A cookie that logs no one in fails.
+     */
+    @ApplicationScoped
+    public static class RememberMeIdentityProvider implements IdentityProvider<RememberMeRequest> {
+
+        private final RememberMeService rememberMeService;
+
+        public RememberMeIdentityProvider(RememberMeService rememberMeService) {
+            this.rememberMeService = rememberMeService;
+        }
+
+        @Override
+        public Class<RememberMeRequest> getRequestType() {
+            return RememberMeRequest.class;
+        }
+
+        @Override
+        public Uni<SecurityIdentity> authenticate(RememberMeRequest request, AuthenticationRequestContext context) {
+            return context.runBlocking(() ->
+                rememberMeService
+                    .autoLogin(request.cookieValue(), request.client())
+                    .map(
+                        login ->
+                            (SecurityIdentity) QuarkusSecurityIdentity.builder()
+                                .setPrincipal(new QuarkusPrincipal(login.login()))
+                                .addRoles(login.authorities())
+                                .addAttribute(REMEMBER_ME_COOKIE_ATTRIBUTE, login.cookieValue())
+                                .build()
+                    )
+                    .orElseThrow(() -> new AuthenticationFailedException("Invalid remember-me login"))
+            );
+        }
+    }
+}

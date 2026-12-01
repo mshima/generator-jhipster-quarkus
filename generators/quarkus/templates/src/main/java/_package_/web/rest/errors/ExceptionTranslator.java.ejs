@@ -19,7 +19,9 @@
 package <%= packageName %>.web.rest.errors;
 
 import <%= packageName %>.repository.RelatedEntityNotFoundException;
+<%_ if (!authenticationTypeSession) { _%>
 import <%= packageName %>.security.BearerChallenge;
+<%_ } _%>
 import <%= packageName %>.web.rest.ResourceMethods;
 <%_ if (databaseTypeMongodb) { _%>
 import com.mongodb.ErrorCategory;
@@ -199,6 +201,18 @@ public class ExceptionTranslator {
         return Problem.of(401).detail("Invalid credentials").path(path(uriInfo)).toResponse();
     }
 
+<%_ if (authenticationTypeSession) { _%>
+    @ServerExceptionMapper
+    public Response unauthorized(UnauthorizedException exception, UriInfo uriInfo) {
+        // The session has no challenge: its login is a form of the client
+        return Problem.of(401).detail(Problem.reason(401)).path(path(uriInfo)).toResponse();
+    }
+
+    @ServerExceptionMapper
+    public Response forbidden(ForbiddenException exception, UriInfo uriInfo) {
+        return Problem.of(403).detail(Problem.reason(403)).path(path(uriInfo)).toResponse();
+    }
+<%_ } else { _%>
     @ServerExceptionMapper
     public Response unauthorized(UnauthorizedException exception, UriInfo uriInfo) {
         return Problem.of(401)
@@ -216,6 +230,7 @@ public class ExceptionTranslator {
         }
         return problem.toResponse();
     }
+<%_ } _%>
 
     @ServerExceptionMapper
     public Response webApplication(WebApplicationException exception, UriInfo uriInfo) {
@@ -372,10 +387,12 @@ public class ExceptionTranslator {
         return uriInfo.getRequestUri().getRawPath();
     }
 
+<%_ if (!authenticationTypeSession) { _%>
     private static String baseUrl(UriInfo uriInfo) {
         String base = uriInfo.getBaseUri().toString();
         return base.endsWith("/") ? base.substring(0, base.length() - 1) : base;
     }
+<%_ } _%>
 
     private static boolean isProduction() {
         return ConfigUtils.getProfiles().contains("prod");

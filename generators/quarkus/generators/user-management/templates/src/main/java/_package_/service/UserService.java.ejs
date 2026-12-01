@@ -16,9 +16,8 @@
  See the License for the specific language governing permissions and
  limitations under the License.
 -%>
-<%_
-const caffeine = cacheProvider === 'caffeine';
-const redis = cacheProvider === 'redis';
+<%_ const caffeine = cacheProvider === 'caffeine';
+    const redis = cacheProvider === 'redis';
 _%>
 package <%= packageName %>.service;
 
@@ -33,7 +32,13 @@ import <%= packageName %>.repository.UserRepository;
 import <%= packageName %>.security.AuthoritiesConstants;
 import <%= packageName %>.security.BCryptPasswordHasher;
 import <%= packageName %>.security.RandomUtil;
+<%_ if (authenticationTypeSession) { _%>
+import <%= packageName %>.security.RememberMeService;
+<%_ } _%>
 import <%= packageName %>.security.SecurityUtils;
+<%_ if (authenticationTypeSession) { _%>
+import <%= packageName %>.security.UserSessions;
+<%_ } _%>
 import <%= packageName %>.service.dto.AdminUserDTO;
 import <%= packageName %>.service.dto.UserDTO;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -59,7 +64,8 @@ import org.slf4j.LoggerFactory;
 /**
  * The users: the registration, the activation, the password, the account and the administration. A login and an
  * email are saved lowercased; a change records its auditor ({@code system} without authentication) and evicts the
- * cached user.
+ * cached user.<% if (authenticationTypeSession) { %> The sessions of a user end, and its remember-me logins are deleted, when its credentials
+ * change: its password, its activation, its login or its authorities (a session keeps the authorities it started with).<% } %>
  */
 @ApplicationScoped
 <%_ if (databaseTypeSql) { _%>
@@ -82,6 +88,12 @@ public class UserService {
 
     private final UserRedisCache userRedisCache;
 <%_ } _%>
+<%_ if (authenticationTypeSession) { _%>
+
+    private final UserSessions userSessions;
+
+    private final RememberMeService rememberMeService;
+<%_ } _%>
 
     public UserService(
         UserRepository userRepository,
@@ -91,6 +103,10 @@ public class UserService {
 <%_ } _%>
 <%_ if (redis) { _%>
         UserRedisCache userRedisCache,
+<%_ } _%>
+<%_ if (authenticationTypeSession) { _%>
+        UserSessions userSessions,
+        RememberMeService rememberMeService,
 <%_ } _%>
         BCryptPasswordHasher passwordHasher
     ) {
@@ -102,21 +118,23 @@ public class UserService {
 <%_ if (redis) { _%>
         this.userRedisCache = userRedisCache;
 <%_ } _%>
+<%_ if (authenticationTypeSession) { _%>
+        this.userSessions = userSessions;
+        this.rememberMeService = rememberMeService;
+<%_ } _%>
         this.passwordHasher = passwordHasher;
     }
 
     public Optional<User> activateRegistration(String key) {
         LOG.debug("Activating user for activation key {}", key);
-        return userRepository
-            .findOneByActivationKey(key)
-            .map(user -> {
-                // activate given user for the registration key.
-                user.setActivated(true);
-                user.setActivationKey(null);
-                save(user);
-                LOG.debug("Activated user: {}", user);
-                return user;
-            });
+        return userRepository.findOneByActivationKey(key).map(user -> {
+            // activate given user for the registration key.
+            user.setActivated(true);
+            user.setActivationKey(null);
+            save(user);
+            LOG.debug("Activated user: {}", user);
+            return user;
+        });
     }
 
     public Optional<User> completePasswordReset(String newPassword, String key) {
@@ -129,6 +147,10 @@ public class UserService {
                 user.setResetKey(null);
                 user.setResetDate(null);
                 save(user);
+<%_ if (authenticationTypeSession) { _%>
+                rememberMeService.deleteLogins(user);
+                userSessions.endAll(user.getLogin());
+<%_ } _%>
                 return user;
             });
     }
@@ -156,22 +178,18 @@ public class UserService {
      * @throws EmailAlreadyUsedException if the email is the one of an activated user.
      */
     public User registerUser(AdminUserDTO userDTO, String password) {
-        userRepository
-            .findOneByLogin(userDTO.getLogin())
-            .ifPresent(existingUser -> {
-                boolean removed = removeNonActivatedUser(existingUser);
-                if (!removed) {
-                    throw new UsernameAlreadyUsedException();
-                }
-            });
-        userRepository
-            .findOneByEmailIgnoreCase(userDTO.getEmail())
-            .ifPresent(existingUser -> {
-                boolean removed = removeNonActivatedUser(existingUser);
-                if (!removed) {
-                    throw new EmailAlreadyUsedException();
-                }
-            });
+        userRepository.findOneByLogin(userDTO.getLogin()).ifPresent(existingUser -> {
+            boolean removed = removeNonActivatedUser(existingUser);
+            if (!removed) {
+                throw new UsernameAlreadyUsedException();
+            }
+        });
+        userRepository.findOneByEmailIgnoreCase(userDTO.getEmail()).ifPresent(existingUser -> {
+            boolean removed = removeNonActivatedUser(existingUser);
+            if (!removed) {
+                throw new EmailAlreadyUsedException();
+            }
+        });
         User newUser = new User();
         newUser.setLogin(userDTO.getLogin());
         newUser.setPassword(passwordHasher.hash(password));
@@ -244,6 +262,10 @@ public class UserService {
             .map(user -> {
                 // The cached user of the login and of the email before the change
                 clearUserCaches(user);
+<%_ if (authenticationTypeSession) { _%>
+                String previousLogin = user.getLogin();
+                Set<String> previousAuthorities = authorityNames(user);
+<%_ } _%>
                 user.setLogin(userDTO.getLogin());
                 user.setFirstName(userDTO.getFirstName());
                 user.setLastName(userDTO.getLastName());
@@ -255,6 +277,14 @@ public class UserService {
                 managedAuthorities.clear();
                 managedAuthorities.addAll(existingAuthorities(userDTO.getAuthorities()));
                 save(user);
+<%_ if (authenticationTypeSession) { _%>
+                if (!user.isActivated()) {
+                    rememberMeService.deleteLogins(user);
+                    userSessions.endAll(previousLogin);
+                } else if (!user.getLogin().equals(previousLogin) || !authorityNames(user).equals(previousAuthorities)) {
+                    userSessions.endAll(previousLogin);
+                }
+<%_ } _%>
                 LOG.debug("Changed Information for User: {}", user);
                 return user;
             })
@@ -265,6 +295,11 @@ public class UserService {
         userRepository
             .findOneByLogin(login)
             .ifPresent(user -> {
+<%_ if (authenticationTypeSession) { _%>
+                // The remember-me logins first: they refer to the user
+                rememberMeService.deleteLogins(user);
+                userSessions.endAll(user.getLogin());
+<%_ } _%>
                 userRepository.delete(user);
                 clearUserCaches(user);
                 LOG.debug("Deleted User: {}", user);
@@ -311,6 +346,11 @@ public class UserService {
                 }
                 user.setPassword(passwordHasher.hash(newPassword));
                 save(user);
+<%_ if (authenticationTypeSession) { _%>
+                // The other sessions end, the one of the change goes on
+                rememberMeService.deleteLogins(user);
+                userSessions.endAllBut(user.getLogin(), UserSessions.currentSessionId().orElse(null));
+<%_ } _%>
                 LOG.debug("Changed password for User: {}", user);
             });
     }
@@ -374,15 +414,17 @@ public class UserService {
 <%_ } _%>
     }
 
+<%_ if (authenticationTypeSession) { _%>
+    private static Set<String> authorityNames(User user) {
+        return user.getAuthorities().stream().map(Authority::getName).collect(Collectors.toSet());
+    }
+
+<%_ } _%>
     private Set<Authority> existingAuthorities(Set<String> names) {
         if (names == null) {
             return new HashSet<>();
         }
-        return names
-            .stream()
-            .map(authorityRepository::findByIdOptional)
-            .flatMap(Optional::stream)
-            .collect(Collectors.toSet());
+        return names.stream().map(authorityRepository::findByIdOptional).flatMap(Optional::stream).collect(Collectors.toSet());
     }
 
     /**

@@ -1,0 +1,128 @@
+<%#
+ Copyright 2020-2026 the original author or authors from the JHipster project.
+
+ This file is part of the JHipster project, see https://www.jhipster.tech/
+ for more information.
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+-%>
+package <%= packageName %>.security;
+
+import io.quarkus.vertx.http.runtime.filters.Filters;
+import io.vertx.core.http.Cookie;
+import io.vertx.core.http.CookieSameSite;
+import io.vertx.core.http.HttpMethod;
+import io.vertx.core.http.HttpServerRequest;
+import io.vertx.core.http.HttpServerResponse;
+import io.vertx.ext.web.RoutingContext;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.event.Observes;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * The protection against cross-site request forgery of the login by a cookie (double submit): a request that changes
+ * data carries the token of the cookie {@code XSRF-TOKEN} in the header {@code X-XSRF-TOKEN}, which only a page of the
+ * application can read, else it is refused with {@code 403} and no body, before the authentication and the routing.
+ * The same token serves several requests.
+<%_ if (authenticationTypeSession) { _%>
+ * <p>
+ * Every change is checked: the ones of a session, and the ones without session (the login, the registration, the
+ * reset of a password), the browser sending the cookie of the session by itself. A bearer token is not a credential of
+ * the application: a request with one is checked like any other.
+<%_ } _%>
+ * <p>
+ * The answer of the API to a request without the cookie gives it: the clients read it before their first change. Only
+ * the API, whose answers no cache keeps, gives it: never a file of the client a shared cache may keep. Its attributes
+ * are the ones of the login cookie: {@code Secure} when the request reached the application by HTTPS (on its own
+ * connection or through a proxy the deployment declared), so that over plain HTTP the two are sent alike.
+ */
+@ApplicationScoped
+public class CsrfFilter {
+
+    /** After the firewall and the CORS, before the authentication. */
+    public static final int PRIORITY = 1800;
+
+    public static final String COOKIE_NAME = "XSRF-TOKEN";
+
+    public static final String HEADER_NAME = "X-XSRF-TOKEN";
+
+    private static final Set<HttpMethod> SAFE_METHODS = Set.of(HttpMethod.GET, HttpMethod.HEAD, HttpMethod.OPTIONS, HttpMethod.TRACE);
+
+    void register(@Observes Filters filters) {
+        filters.register(this::filter, PRIORITY);
+    }
+
+    private void filter(RoutingContext context) {
+        HttpServerRequest request = context.request();
+        String path = request.path();
+        if (path != null && path.startsWith("/api/") && request.getCookie(COOKIE_NAME) == null) {
+            context.addHeadersEndHandler(ignored -> giveToken(request, context.response()));
+        }
+        if (!SAFE_METHODS.contains(request.method()) && isChecked(request) && !hasToken(request)) {
+            context.response().setStatusCode(403).end();
+            return;
+        }
+        context.next();
+    }
+
+    /** Whether the CSRF token of a request that changes data is checked. */
+    private static boolean isChecked(HttpServerRequest request) {
+        return true;
+    }
+
+    private static boolean hasToken(HttpServerRequest request) {
+        Cookie cookie = request.getCookie(COOKIE_NAME);
+        String header = request.getHeader(HEADER_NAME);
+        if (cookie == null || cookie.getValue().isEmpty() || header == null || header.isEmpty()) {
+            return false;
+        }
+        return MessageDigest.isEqual(cookie.getValue().getBytes(StandardCharsets.UTF_8), header.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static void giveToken(HttpServerRequest request, HttpServerResponse response) {
+        boolean given = response
+            .headers()
+            .getAll("Set-Cookie")
+            .stream()
+            .anyMatch(cookie -> cookie.startsWith(COOKIE_NAME + "="));
+        if (!given) {
+            response.headers().add("Set-Cookie", newToken(request));
+        }
+    }
+
+    /** The {@code Set-Cookie} of a new token. */
+    public static String newToken(HttpServerRequest request) {
+        return cookie(request, UUID.randomUUID().toString(), -1);
+    }
+
+    /** The {@code Set-Cookie} expiring the token. */
+    public static String expiredToken(HttpServerRequest request) {
+        return cookie(request, "", 0);
+    }
+
+    private static String cookie(HttpServerRequest request, String value, long maxAge) {
+        // Read by the scripts of the page: not HttpOnly
+        Cookie cookie = Cookie.cookie(COOKIE_NAME, value)
+            .setPath("/")
+            .setHttpOnly(false)
+            .setSecure("https".equalsIgnoreCase(request.scheme()))
+            .setSameSite(CookieSameSite.LAX);
+        if (maxAge >= 0) {
+            cookie.setMaxAge(maxAge);
+        }
+        return cookie.encode();
+    }
+}

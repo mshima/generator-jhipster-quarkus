@@ -30,6 +30,11 @@ export default class extends BaseApplicationGenerator {
                 if (!['caffeine', 'redis', 'no'].includes(this.jhipsterConfig.cacheProvider)) {
                     throw new Error(`Cache provider ${this.jhipsterConfig.cacheProvider} is not supported`);
                 }
+                const { applicationType, authenticationType, databaseType } = this.jhipsterConfigWithDefaults;
+                if (authenticationType === 'session' && (applicationType !== 'monolith' || databaseType === 'no')) {
+                    // The session of the server logs in the users of the database, in the application serving the client
+                    throw new Error('The authentication type session needs a monolith with a database (sql or mongodb).');
+                }
             },
         });
     }
@@ -56,6 +61,8 @@ export default class extends BaseApplicationGenerator {
                     await this.composeWithJHipster('jhipster-quarkus:quarkus:jwt');
                 } else if (authenticationType === 'oauth2') {
                     await this.composeWithJHipster('jhipster-quarkus:quarkus:oauth2');
+                } else if (authenticationType === 'session') {
+                    await this.composeWithJHipster('jhipster-quarkus:quarkus:session');
                 }
                 if (databaseType === 'sql') {
                     await this.composeWithJHipster('jhipster-quarkus:quarkus:data-relational');

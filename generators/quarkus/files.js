@@ -80,12 +80,20 @@ export const serverFiles = {
         javaMainPackageTemplatesBlock({
             templates: [
                 'security/AuthoritiesConstants.java',
-                'security/BearerChallenge.java',
                 'security/ProblemAuthenticationChallenge.java',
-                'security/ProtectedResourceMetadataFilter.java',
                 'security/RequestFirewall.java',
                 'security/SecurityHeaders.java',
             ],
+        }),
+        javaMainPackageTemplatesBlock({
+            // A resource server: the bearer tokens; the session has none
+            condition: ctx => !ctx.authenticationTypeSession,
+            templates: ['security/BearerChallenge.java', 'security/ProtectedResourceMetadataFilter.java'],
+        }),
+        javaMainPackageTemplatesBlock({
+            // The login by a cookie: the CSRF token of its changes
+            condition: ctx => ctx.authenticationTypeSession,
+            templates: ['security/CsrfFilter.java'],
         }),
         javaTestPackageTemplatesBlock({
             templates: ['security/PathSecurityRuleTest.java', 'security/SecurityHeadersTest.java'],
