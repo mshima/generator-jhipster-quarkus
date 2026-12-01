@@ -27,6 +27,7 @@ quarkus.datasource.db-kind=mysql
 <%_ } else if (prodDatabaseType === 'postgresql') { _%>
 quarkus.datasource.db-kind=postgresql
 <%_ } _%>
+%prod.quarkus.datasource.jdbc.url=<%- prodJdbcUrl %>
 
 <%_ if (devDatabaseType === 'h2Disk') { _%>
 %dev.quarkus.datasource.jdbc.url=jdbc:h2:file:./<%= temporaryDir %>h2db/db/<%= baseName.toLowerCase() %>;DB_CLOSE_DELAY=-1
@@ -42,31 +43,19 @@ quarkus.datasource.db-kind=postgresql
 %dev.quarkus.datasource.devservices.image-name=<%= dockerContainers.mariadb %>
 %dev.quarkus.datasource.devservices.port=3306
 <%_ } _%>
-<%_ if (prodDatabaseType === 'mariadb') { _%>
-%prod.quarkus.datasource.jdbc.url=jdbc:mariadb://localhost:3306/<%= baseName %>
-<%_ } _%>
 <%_ if (devDatabaseType === 'mssql') { _%>
 %dev.quarkus.datasource.jdbc.url=jdbc:sqlserver://localhost:1433;database=<%= baseName %>
 %dev.quarkus.datasource.db-kind=sqlserver
 %dev.quarkus.datasource.username=SA
 %dev.quarkus.datasource.password=yourStrong(!)Password
 <%_ } _%>
-<%_ if (prodDatabaseType === 'mssql') { _%>
-%prod.quarkus.datasource.jdbc.url=jdbc:mariadb://localhost:3306/<%= baseName %>
-<%_ } _%>
 <%_ if (devDatabaseType === 'mysql') { _%>
 %dev.quarkus.datasource.devservices.image-name=<%= dockerContainers.mysql %>
 %dev.quarkus.datasource.devservices.port=3306
 <%_ } _%>
-<%_ if (prodDatabaseType === 'mysql') { _%>
-%prod.quarkus.datasource.jdbc.url=jdbc:mysql://localhost:3306/<%= baseName %>?useUnicode=true&characterEncoding=utf8&useSSL=false
-<%_ } _%>
 <%_ if (devDatabaseType === 'postgresql') { _%>
 %dev.quarkus.datasource.devservices.image-name=<%= dockerContainers.postgresql %>
 %dev.quarkus.datasource.devservices.port=5432
-<%_ } _%>
-<%_ if (prodDatabaseType === 'postgresql') { _%>
-%prod.quarkus.datasource.jdbc.url=jdbc:postgresql://localhost:5432/<%= baseName %>
 <%_ } _%>
 quarkus.datasource.jdbc.max-size=8
 quarkus.datasource.jdbc.min-size=2
