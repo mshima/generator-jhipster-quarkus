@@ -1,0 +1,66 @@
+<%#
+ Copyright 2020-2026 the original author or authors from the JHipster project.
+
+ This file is part of the JHipster project, see https://www.jhipster.tech/
+ for more information.
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+-%>
+package <%= packageName %>.config;
+
+import io.quarkus.runtime.StartupEvent;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.event.Observes;
+import java.util.Optional;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * Warns at startup about a proxy configuration done halfway: the forwarded headers read from any client, or a list of
+ * trusted proxies whose headers are not read. By default the host of a request is the one of its {@code Host} header,
+ * and {@code Forwarded} and {@code X-Forwarded-*} are ignored.
+ */
+@ApplicationScoped
+public class ProxyConfigurationCheck {
+
+    private static final Logger LOG = LoggerFactory.getLogger(ProxyConfigurationCheck.class);
+
+    @ConfigProperty(name = "quarkus.http.proxy.proxy-address-forwarding", defaultValue = "false")
+    boolean proxyAddressForwarding;
+
+    @ConfigProperty(name = "quarkus.http.proxy.allow-forwarded", defaultValue = "false")
+    boolean allowForwarded;
+
+    @ConfigProperty(name = "quarkus.http.proxy.allow-x-forwarded")
+    Optional<Boolean> allowXForwarded;
+
+    @ConfigProperty(name = "quarkus.http.proxy.trusted-proxies")
+    Optional<String> trustedProxies;
+
+    void check(@Observes StartupEvent event) {
+        boolean trusted = trustedProxies.filter(value -> !value.isBlank()).isPresent();
+        boolean readsHeaders = proxyAddressForwarding && (allowForwarded || allowXForwarded.orElse(false));
+        if (proxyAddressForwarding && !trusted) {
+            LOG.warn(
+                "quarkus.http.proxy.proxy-address-forwarding is on without quarkus.http.proxy.trusted-proxies: " +
+                    "the forwarded headers of any client change the host, the scheme and the address of its requests"
+            );
+        } else if (trusted && !readsHeaders) {
+            LOG.warn(
+                "quarkus.http.proxy.trusted-proxies is set, but the forwarded headers are not read: set " +
+                    "quarkus.http.proxy.proxy-address-forwarding and quarkus.http.proxy.allow-forwarded or allow-x-forwarded"
+            );
+        }
+    }
+}

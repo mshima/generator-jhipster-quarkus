@@ -71,7 +71,7 @@ public class ManagementInfoResourceTest {
         .then()
         .statusCode(OK.getStatusCode())
         .extract().as(MANAGEMENT_INFO_DTO);
-        assertThat(info.activeProfiles).contains("swagger");
+        assertThat(info.activeProfiles).contains("api-docs");
     }
 
     @Test
@@ -88,6 +88,6 @@ public class ManagementInfoResourceTest {
         .then()
         .statusCode(OK.getStatusCode())
         .extract().as(MANAGEMENT_INFO_DTO);
-        assertThat(info.activeProfiles).doesNotContain("swagger");
+        assertThat(info.activeProfiles).doesNotContain("api-docs");
     }
 }

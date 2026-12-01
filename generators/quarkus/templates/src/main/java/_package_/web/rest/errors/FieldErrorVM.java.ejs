@@ -16,17 +16,26 @@
  See the License for the specific language governing permissions and
  limitations under the License.
 -%>
-package <%=packageName%>.web.rest.errors;
+package <%= packageName %>.web.rest.errors;
 
-final class FieldErrorVM {
+import io.quarkus.runtime.annotations.RegisterForReflection;
+
+/**
+ * An invalid field of a request: the object it belongs to, its name, the message of the constraint it breaks, and the
+ * code of that constraint ({@code NotNull}, {@code Size}), which the clients translate.
+ */
+@RegisterForReflection
+public final class FieldErrorVM {
 
     public final String objectName;
     public final String field;
     public final String message;
+    public final String code;
 
-    public FieldErrorVM(String objectName, String message, String field) {
+    public FieldErrorVM(String objectName, String field, String message, String code) {
         this.objectName = objectName;
         this.field = field;
         this.message = message;
+        this.code = code;
     }
 }

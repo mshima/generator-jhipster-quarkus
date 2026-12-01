@@ -16,22 +16,22 @@
  See the License for the specific language governing permissions and
  limitations under the License.
 -%>
-package <%=packageName%>.service;
+package <%= packageName %>.service;
 
-import <%=packageName%>.config.JHipsterProperties;
-import <%=packageName%>.service.dto.ManagementInfoDTO;
-
+import <%= packageName %>.config.JHipsterProperties;
+import <%= packageName %>.service.dto.ManagementInfoDTO;
 import io.quarkus.runtime.configuration.ConfigUtils;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 
-import java.util.StringJoiner;
-
 /**
-* Provides information for management/info resource
-*/
+ * The information of {@code /management/info}.
+ */
 @ApplicationScoped
 public class ManagementInfoService {
+
+    /** The profile that publishes the API docs. */
+    public static final String API_DOCS_PROFILE = "api-docs";
 
     private final JHipsterProperties jHipsterProperties;
 
@@ -40,16 +40,13 @@ public class ManagementInfoService {
         this.jHipsterProperties = jHipsterProperties;
     }
 
-    public ManagementInfoDTO getManagementInfo(){
+    public ManagementInfoDTO getManagementInfo() {
         var info = new ManagementInfoDTO();
-        if(jHipsterProperties.info().swagger().enable()){
-            info.activeProfiles.add("swagger");
-        }
         info.activeProfiles.addAll(ConfigUtils.getProfiles());
-        var joiner = new StringJoiner(",");
-        ConfigUtils.getProfiles().forEach(joiner::add);
-        info.displayRibbonOnProfiles = joiner.toString();
+        if (jHipsterProperties.info().swagger().enable() && !info.activeProfiles.contains(API_DOCS_PROFILE)) {
+            info.activeProfiles.add(API_DOCS_PROFILE);
+        }
+        info.displayRibbonOnProfiles = jHipsterProperties.displayRibbonOnProfiles();
         return info;
     }
 }
-

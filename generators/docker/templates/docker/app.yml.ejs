@@ -23,6 +23,8 @@ services:
     image: <%= baseName.toLowerCase() %>
     environment:
       - _JAVA_OPTIONS=-Xmx512m -Xms256m
+      # The sample secrets of application-secret-samples.properties: never in production
+      - QUARKUS_PROFILE=prod,api-docs,secret-samples
 <%_ if (databaseTypeSql) {
 const databaseName = prodDatabaseTypeMysql || prodDatabaseTypeMariadb ? baseName.toLowerCase() : baseName;
 _%>

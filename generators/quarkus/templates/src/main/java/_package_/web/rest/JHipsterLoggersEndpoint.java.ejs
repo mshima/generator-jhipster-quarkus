@@ -62,18 +62,23 @@ public class JHipsterLoggersEndpoint {
 
   @POST
   @Path("/{name}")
+  @Consumes(MediaType.APPLICATION_JSON)
   @RolesAllowed(AuthoritiesConstants.ADMIN)
   public Response updateLoggerLevel(@PathParam("name") String name, LoggerVM loggerVM) {
-    Logger logger = Logger.getLogger(name);
-
-    if (logger == null) {
-      return Response.status(Response.Status.NOT_FOUND).build();
+    // ROOT is the root logger, of the empty name
+    Logger logger = Logger.getLogger("ROOT".equals(name) ? "" : name);
+    if (loggerVM == null || loggerVM.configuredLevel == null) {
+      logger.setLevel(null);
+      return Response.noContent().build();
     }
-
-    Level level = Level.parse(loggerVM.configuredLevel);
+    Level level;
+    try {
+      level = Level.parse(loggerVM.configuredLevel.toUpperCase(Locale.ROOT));
+    } catch (IllegalArgumentException e) {
+      throw new BadRequestException("Unknown level");
+    }
     logger.setLevel(level);
-
-    return Response.ok().build();
+    return Response.noContent().build();
   }
 
   @RegisterForReflection

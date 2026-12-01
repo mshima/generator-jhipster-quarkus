@@ -1,0 +1,93 @@
+<%#
+ Copyright 2020-2026 the original author or authors from the JHipster project.
+
+ This file is part of the JHipster project, see https://www.jhipster.tech/
+ for more information.
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+-%>
+package <%= packageName %>.security;
+
+import <%= packageName %>.web.rest.errors.Problem;
+import io.quarkus.vertx.http.runtime.filters.Filters;
+import io.vertx.ext.web.RoutingContext;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.event.Observes;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Refuses, before the security and the routing, a request whose path is not in normal form, which the path rules
+ * could read in a way and the routes in another: an encoded slash, percent, semicolon, backslash, period or NUL, a
+ * {@code .} or {@code ..} segment, an empty segment, a semicolon, a backslash, an escape that is not one, or a control
+ * character. The refusal is a {@code 400}, with or without authentication.
+ */
+@ApplicationScoped
+public class RequestFirewall {
+
+    /** Before the CORS, the authentication and every route. */
+    public static final int PRIORITY = 3000;
+
+    private static final List<String> REFUSED_IN_PATH = List.of("//", ";", "\\", "%2f", "%25", "%3b", "%5c", "%2e", "%00");
+
+    void register(@Observes Filters filters) {
+        filters.register(this::filter, PRIORITY);
+    }
+
+    private void filter(RoutingContext context) {
+        String path = context.request().path();
+        if (path == null || isRefused(path)) {
+            Problem.of(400).detail("The request was rejected because the URL was not normalized.").send(context);
+            return;
+        }
+        context.next();
+    }
+
+    static boolean isRefused(String path) {
+        String lowerCase = path.toLowerCase(Locale.ROOT);
+        if (
+            !lowerCase.startsWith("/") ||
+            REFUSED_IN_PATH.stream().anyMatch(lowerCase::contains) ||
+            // The control characters U+0080 to U+009F in UTF-8
+            lowerCase.contains("%c2%8") ||
+            lowerCase.contains("%c2%9")
+        ) {
+            return true;
+        }
+        for (String segment : lowerCase.split("/", -1)) {
+            if (segment.equals(".") || segment.equals("..")) {
+                return true;
+            }
+        }
+        for (int index = 0; index < lowerCase.length(); index++) {
+            char character = lowerCase.charAt(index);
+            if (character < 0x20 || (character >= 0x7f && character <= 0x9f)) {
+                return true;
+            }
+            if (character == '%') {
+                if (index + 2 >= lowerCase.length() || !isHex(lowerCase.charAt(index + 1)) || !isHex(lowerCase.charAt(index + 2))) {
+                    return true;
+                }
+                int value = Integer.parseInt(lowerCase.substring(index + 1, index + 3), 16);
+                if (value < 0x20 || value == 0x7f) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean isHex(char character) {
+        return (character >= '0' && character <= '9') || (character >= 'a' && character <= 'f');
+    }
+}

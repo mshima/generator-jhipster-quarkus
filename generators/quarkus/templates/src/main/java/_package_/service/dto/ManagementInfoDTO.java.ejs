@@ -16,23 +16,21 @@
  See the License for the specific language governing permissions and
  limitations under the License.
 -%>
-package <%=packageName%>.service.dto;
+package <%= packageName %>.service.dto;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import io.quarkus.runtime.annotations.RegisterForReflection;
-
-import jakarta.json.bind.annotation.JsonbProperty;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
-*  DTO to emulate /management/info response
-*/
+ * The body of {@code /management/info}: the active profiles, and the ones that show the ribbon of the client.
+ */
 @RegisterForReflection
 public class ManagementInfoDTO {
 
     public List<String> activeProfiles = new ArrayList<>();
 
-    @JsonbProperty("display-ribbon-on-profiles")
+    @JsonProperty("display-ribbon-on-profiles")
     public String displayRibbonOnProfiles;
-
 }

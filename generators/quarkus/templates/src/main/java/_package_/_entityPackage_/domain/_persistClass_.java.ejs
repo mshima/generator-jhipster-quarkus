@@ -54,7 +54,7 @@ _%>
 <%_ if (databaseType === 'sql') { _%>
 import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
 <%_ } _%>
-import jakarta.json.bind.annotation.JsonbTransient;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 <%_ if (!viaRepository) { _%>
 <%_ if (databaseType === 'sql') { _%>
 import io.quarkus.hibernate.orm.panache.PanacheQuery;
@@ -353,14 +353,14 @@ public class <%= persistClass %> extends <% if (databaseType === 'sql') { %>Pana
         <%_ } _%>
     @Field("<%= relationshipFieldNamePlural %>")
         <%_ if (databaseType === 'couchbase') { _%>
-    @JsonbTransient
+    @JsonIgnore
     public Set<String> <%= relationshipFieldName %>Ids = new HashSet<>();
 
     @N1qlJoin(on = "lks.<%= relationshipFieldNamePlural %>=meta(rks).id", fetchType = FetchType.IMMEDIATE)
         <%_ }
          } if (ownerSide === false) { _%>
     <%_ } _%>
-    @JsonbTransient
+    @JsonIgnore
     public Set<<%= otherEntity.persistClass %>> <%= relationshipFieldNamePlural %> = new HashSet<>();
 
     <%_ } else {

@@ -1,0 +1,171 @@
+<%#
+ Copyright 2020-2026 the original author or authors from the JHipster project.
+
+ This file is part of the JHipster project, see https://www.jhipster.tech/
+ for more information.
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+-%>
+package <%= packageName %>.web.rest.errors;
+
+import io.netty.handler.codec.http.HttpResponseStatus;
+import io.vertx.core.http.HttpServerResponse;
+import io.vertx.core.json.JsonArray;
+import io.vertx.core.json.JsonObject;
+import io.vertx.ext.web.RoutingContext;
+import jakarta.ws.rs.core.Response;
+import java.net.URI;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * A problem of the API (RFC 9457), as {@code application/problem+json}: {@code type}, {@code title}, {@code status},
+ * {@code detail}, {@code instance}, and the extensions the clients read, {@code message} (a translation key),
+ * {@code path}, {@code params} and {@code fieldErrors}. The same body whether the REST layer or the HTTP layer
+ * (security, firewall, a route that does not exist) answers.
+ */
+public final class Problem {
+
+    public static final String MEDIA_TYPE = "application/problem+json";
+
+    private final int status;
+    private URI type = ErrorConstants.DEFAULT_TYPE;
+    private String title;
+    private String detail;
+    private String path;
+    private String message;
+    private String params;
+    private List<FieldErrorVM> fieldErrors;
+    private final Map<String, String> headers = new LinkedHashMap<>();
+
+    private Problem(int status) {
+        this.status = status;
+        this.title = reason(status);
+        this.message = "error.http." + status;
+    }
+
+    /** A problem of a status, with its reason as the title and {@code error.http.<status>} as the message. */
+    public static Problem of(int status) {
+        return new Problem(status);
+    }
+
+    public static String reason(int status) {
+        return HttpResponseStatus.valueOf(status).reasonPhrase();
+    }
+
+    public int status() {
+        return status;
+    }
+
+    public String message() {
+        return message;
+    }
+
+    public Problem type(URI type) {
+        this.type = type;
+        return this;
+    }
+
+    public Problem title(String title) {
+        this.title = title;
+        return this;
+    }
+
+    public Problem detail(String detail) {
+        this.detail = detail;
+        return this;
+    }
+
+    /** The path of the request, the {@code instance} and the {@code path} of the problem. */
+    public Problem path(String path) {
+        this.path = path;
+        return this;
+    }
+
+    public Problem message(String message) {
+        this.message = message;
+        return this;
+    }
+
+    public Problem params(String params) {
+        this.params = params;
+        return this;
+    }
+
+    public Problem fieldErrors(List<FieldErrorVM> fieldErrors) {
+        this.fieldErrors = fieldErrors;
+        return this;
+    }
+
+    public Problem header(String name, String value) {
+        headers.put(name, value);
+        return this;
+    }
+
+    public JsonObject body() {
+        JsonObject body = new JsonObject();
+        body.put("type", type.toString());
+        body.put("title", title);
+        body.put("status", status);
+        if (detail != null) {
+            body.put("detail", detail);
+        }
+        if (path != null) {
+            body.put("instance", path);
+        }
+        body.put("message", message);
+        if (params != null) {
+            body.put("params", params);
+        }
+        if (path != null) {
+            body.put("path", path);
+        }
+        if (fieldErrors != null) {
+            JsonArray errors = new JsonArray();
+            for (FieldErrorVM fieldError : fieldErrors) {
+                JsonObject error = new JsonObject();
+                error.put("objectName", fieldError.objectName);
+                error.put("field", fieldError.field);
+                error.put("message", fieldError.message);
+                error.put("code", fieldError.code);
+                errors.add(error);
+            }
+            body.put("fieldErrors", errors);
+        }
+        return body;
+    }
+
+    /** The answer of the REST layer. */
+    public Response toResponse() {
+        Response.ResponseBuilder builder = Response.status(status).type(MEDIA_TYPE).entity(body().encode());
+        headers.forEach(builder::header);
+        return builder.build();
+    }
+
+    /** The answer of the HTTP layer, when the request does not reach the REST layer. */
+    public void send(RoutingContext context) {
+        HttpServerResponse response = context.response();
+        if (response.ended()) {
+            return;
+        }
+        if (path == null) {
+            path = context.request().path();
+        }
+        response.setStatusCode(status);
+        response.headers().remove("Content-Length");
+        headers.forEach(response::putHeader);
+        response.putHeader("Content-Type", MEDIA_TYPE);
+        response.end(body().encode());
+    }
+}

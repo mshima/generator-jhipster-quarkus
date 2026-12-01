@@ -50,7 +50,7 @@ export default class extends BaseApplicationGenerator {
                             templates: ['security/jwt/TokenProvider.java'],
                         }),
                         javaMainPackageTemplatesBlock({
-                            condition: ctx => ctx.authenticationTypeJwt && ctx.generateUserManagement,
+                            condition: ctx => ctx.authenticationTypeJwt && ctx.generateAuthenticationApi,
                             templates: ['web/rest/UserJWTController.java'],
                         }),
                         javaTestPackageTemplatesBlock({

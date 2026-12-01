@@ -357,20 +357,14 @@ export default class extends BaseApplicationGenerator {
                         ],
                         dependencies: [
                             quarkus('quarkus-arc'),
-                            quarkus('quarkus-undertow'),
-                            quarkus('quarkus-resteasy'),
-                            quarkus('quarkus-resteasy-jsonb'),
+                            quarkus('quarkus-rest'),
+                            quarkus('quarkus-rest-jackson'),
                             quarkus('quarkus-mailer'),
                             quarkus('quarkus-hibernate-validator'),
                             quarkus('quarkus-micrometer'),
                             quarkus('quarkus-micrometer-registry-prometheus'),
                             quarkus('quarkus-smallrye-health'),
                             quarkus('quarkus-smallrye-openapi'),
-                            {
-                                groupId: 'io.quarkiverse.resteasy-problem',
-                                artifactId: 'quarkus-resteasy-problem',
-                                version: javaDependencies['quarkus-resteasy-problem'],
-                            },
                             { groupId: 'io.swagger', artifactId: 'swagger-annotations', version: javaDependencies['swagger-annotations'] },
                             { groupId: 'org.mapstruct', artifactId: 'mapstruct', versionRef: 'mapstruct' },
                             {
@@ -446,6 +440,11 @@ export default class extends BaseApplicationGenerator {
                         dependencies: [quarkus('quarkus-smallrye-jwt')],
                     },
                     {
+                        // The users of the configuration, without user management
+                        condition: application.generateInMemoryUserCredentials,
+                        dependencies: [quarkus('quarkus-elytron-security-properties-file')],
+                    },
+                    {
                         condition: authenticationTypeOauth2,
                         dependencies: [
                             quarkus('quarkus-oidc'),
@@ -479,14 +478,7 @@ export default class extends BaseApplicationGenerator {
                     },
                     {
                         condition: cacheProvider === 'redis',
-                        dependencies: [
-                            quarkus('quarkus-redis-client'),
-                            {
-                                groupId: 'org.apache.camel.quarkus',
-                                artifactId: 'camel-quarkus-jackson',
-                                version: javaDependencies['camel-quarkus-jackson'],
-                            },
-                        ],
+                        dependencies: [quarkus('quarkus-redis-client')],
                     },
                 );
                 if (['h2Disk', 'h2Memory'].includes(devDatabaseType)) {

@@ -16,7 +16,13 @@
  See the License for the specific language governing permissions and
  limitations under the License.
 -%>
-application.name=<%= baseName %>
+# The name of the application in the alert headers (X-<name>-alert, -error and -params) the clients read
+application.name=<%= !skipClient && locals.frontendAppName ? frontendAppName : camelizedBaseName %>
+
+# The profile secret-samples (application-secret-samples.properties) holds the sample secrets: development and the tests
+# run with it, production never does. To try the production build with them: npm run try-it
+%dev.quarkus.config.profile.parent=secret-samples
+%test.quarkus.config.profile.parent=secret-samples
 
 <%_ if(databaseType !== 'no') { _%>
 <%- include('../../../partials/data_application.properties.ejs', { baseName: baseName, temporaryDir: temporaryDir, devDatabaseType:devDatabaseType, prodDatabaseType: prodDatabaseType}) -%>
@@ -32,12 +38,63 @@ quarkus.mailer.ssl=false
 quarkus.mailer.username=
 quarkus.mailer.password=
 
+# JSON: an unknown property is ignored (the types are strict, see JacksonConfiguration)
+quarkus.jackson.fail-on-unknown-properties=false
+
+# Behind a reverse proxy: the host of a request is the one of its Host header, and the Forwarded and X-Forwarded-*
+# headers are ignored, whoever sends them. Behind a proxy that ends TLS, declare it, with the addresses it connects
+# from: the links, the resource metadata and the Strict-Transport-Security header then follow the proxy. Without
+# trusted-proxies, any client would choose the host and the scheme of its requests (a warning is logged at startup).
+# quarkus.http.proxy.proxy-address-forwarding=true
+# quarkus.http.proxy.allow-x-forwarded=true
+# quarkus.http.proxy.enable-forwarded-host=true
+# quarkus.http.proxy.enable-forwarded-prefix=false
+# quarkus.http.proxy.trusted-proxies=10.0.0.10
+
+# Management, on the port of the application
+quarkus.management.enabled=false
 quarkus.micrometer.export.prometheus.enabled=true
 quarkus.micrometer.export.prometheus.path=/management/prometheus
+# Prometheus only in development: production answers 404 (a build of the prod profile)
+%prod.quarkus.micrometer.export.prometheus.enabled=false
+quarkus.smallrye-health.root-path=/q/health
+quarkus.smallrye-health.liveness-path=/management/health/liveness
+quarkus.smallrye-health.readiness-path=/management/health/readiness
+jhipster.display-ribbon-on-profiles=dev
 
-quarkus.smallrye-health.root-path=/management/health
+# The API docs, with the profile api-docs (and in development)
+quarkus.smallrye-openapi.path=/v3/api-docs
+quarkus.smallrye-openapi.enabled=false
+quarkus.swagger-ui.always-include=true
+quarkus.swagger-ui.path=/swagger-ui
+quarkus.swagger-ui.enabled=false
+jhipster.info.swagger.enable=false
+%api-docs.quarkus.smallrye-openapi.enabled=true
+%api-docs.quarkus.swagger-ui.enabled=true
+%api-docs.jhipster.info.swagger.enable=true
+%dev.quarkus.smallrye-openapi.enabled=true
+%dev.quarkus.swagger-ui.enabled=true
+%dev.jhipster.info.swagger.enable=true
+<%_ if (!skipClient) { _%>
 
-jhipster.info.swagger.enable=true
+jhipster.security.content-security-policy=default-src 'self'; frame-src 'self' data:; script-src 'self' 'unsafe-inline' 'unsafe-eval'<%- locals.microfrontend && locals.clientFrameworkAngular ? ' blob:' : '' %> https://storage.googleapis.com; style-src 'self'<%- locals.clientThemeAny ? ' https://fonts.googleapis.com' : '' %> 'unsafe-inline'; img-src 'self' data:; font-src 'self'<%- locals.clientThemeAny ? ' https://fonts.gstatic.com' : '' %> data:
+<%_ } _%>
+
+<%_ if (applicationTypeMicroservice) { _%>
+# CORS is off on a microservice, reached through a gateway. To turn it on, list the origins:
+# jhipster.cors.allowed-origins=http://localhost:9000,https://localhost:9000
+# jhipster.cors.exposed-headers=Authorization,Link,X-Total-Count,X-${application.name}-alert,X-${application.name}-error,X-${application.name}-params
+<%_ } else { _%>
+# CORS, in development only: the origins of the dev servers of the clients
+%dev.jhipster.cors.allowed-origins=<%- corsAllowedOrigins.join(',') %>
+%dev.jhipster.cors.allowed-origin-patterns=<%- corsAllowedOriginPatterns.join(',') %>
+%dev.jhipster.cors.allowed-methods=*
+%dev.jhipster.cors.allowed-headers=*
+%dev.jhipster.cors.exposed-headers=Authorization,Link,X-Total-Count,X-${application.name}-alert,X-${application.name}-error,X-${application.name}-params
+%dev.jhipster.cors.allow-credentials=true
+%dev.jhipster.cors.max-age=1800
+<%_ } _%>
+
 <%_ if (authenticationType === 'jwt') { _%>
 mp.jwt.verify.publickey.location=META-INF/resources/publicKey.pem
 mp.jwt.verify.issuer=https://www.jhipster.tech
@@ -47,28 +104,72 @@ jhipster.security.authentication.jwt.private-key.location=/jwt/privateKey.pem
 jhipster.security.authentication.jwt.issuer=https://www.jhipster.tech
 jhipster.security.authentication.jwt.token-validity-in-seconds=86400
 jhipster.security.authentication.jwt.token-validity-in-seconds-for-remember-me=2592000
+  <%_ if (generateUserManagement) { _%>
 jhipster.mail.base-url=http://127.0.0.1:8080
+  <%_ } _%>
+  <%_ if (generateInMemoryUserCredentials) { _%>
+# The users of the authentication, without user management: in application-secret-samples.properties
+quarkus.security.users.embedded.enabled=true
+quarkus.security.users.embedded.plain-text=true
+quarkus.http.auth.basic=false
+  <%_ } _%>
 
-quarkus.http.auth.permission.public.paths=/api/authenticate,/api/register,/api/activate,/api/account/reset-password/init,/api/account/reset-password/finish,/management/health,/management/info,/management/prometheus
-quarkus.http.auth.permission.public.policy=permit
 <%_ } _%>
-<%_ if(!skipUserManagement) { _%>
-
-quarkus.http.auth.permission.secured1.paths=/api/admin/users/*
-quarkus.http.auth.permission.secured1.policy=authenticated
-quarkus.http.auth.permission.secured1.methods=GET
-
+# The access rules by path, checked before the routing, whether the route exists or not: the longest path decides,
+# a rule listing the method of a request before one that lists none, and what no rule allows is denied (401 without
+# authentication, 403 with it). A public path needs its own rule.
 quarkus.http.auth.policy.admin-role.roles-allowed=ROLE_ADMIN
-quarkus.http.auth.permission.admin.paths=/api/admin/*,/api/admin/users/*,/management/*
-quarkus.http.auth.permission.admin.policy=admin-role
-
-quarkus.http.auth.permission.secured.paths=/api/*
-quarkus.http.auth.permission.secured.policy=authenticated
+quarkus.http.auth.permission.deny.paths=/*
+quarkus.http.auth.permission.deny.policy=deny
+# The tools of Quarkus (/q), in development only
+quarkus.http.auth.permission.quarkus-tools.paths=/q/*
+quarkus.http.auth.permission.quarkus-tools.policy=deny
+%dev.quarkus.http.auth.permission.quarkus-tools.policy=permit
+<%_ if (!skipClient) { _%>
+# The files and the routes of the client
+quarkus.http.auth.permission.client.paths=/*
+quarkus.http.auth.permission.client.methods=GET,HEAD
+quarkus.http.auth.permission.client.policy=permit
+quarkus.http.auth.permission.swagger-ui.paths=/swagger-ui,/swagger-ui/*
+quarkus.http.auth.permission.swagger-ui.policy=permit
 <%_ } _%>
-
-quarkus.smallrye-openapi.path=/v2/api-docs
-quarkus.swagger-ui.always-include=true
-quarkus.swagger-ui.path=/swagger-ui
+<%_ if (generateAuthenticationApi) { _%>
+  <%_ if (authenticationType === 'jwt') { _%>
+quarkus.http.auth.permission.authenticate.paths=/api/authenticate
+quarkus.http.auth.permission.authenticate.methods=GET,POST
+quarkus.http.auth.permission.authenticate.policy=permit
+  <%_ } else { _%>
+quarkus.http.auth.permission.authenticate.paths=/api/authenticate
+quarkus.http.auth.permission.authenticate.policy=permit
+  <%_ } _%>
+<%_ } _%>
+<%_ if (generateUserManagement) { _%>
+  <%_ if (generateUserRegistration) { _%>
+quarkus.http.auth.permission.register.paths=/api/register,/api/activate
+quarkus.http.auth.permission.register.policy=permit
+  <%_ } _%>
+quarkus.http.auth.permission.reset-password.paths=/api/account/reset-password/init,/api/account/reset-password/finish
+quarkus.http.auth.permission.reset-password.policy=permit
+<%_ } _%>
+<%_ if (authenticationType === 'oauth2') { _%>
+quarkus.http.auth.permission.auth-info.paths=/api/auth-info
+quarkus.http.auth.permission.auth-info.policy=permit
+  <%_ if (!applicationTypeMicroservice) { _%>
+# The login through the provider (authorization code flow)
+quarkus.http.auth.permission.oauth2-login.paths=/oauth2/authorization/*,/login/oauth2/code/*
+quarkus.http.auth.permission.oauth2-login.policy=authenticated
+  <%_ } _%>
+<%_ } _%>
+quarkus.http.auth.permission.api-admin.paths=/api/admin/*
+quarkus.http.auth.permission.api-admin.policy=admin-role
+quarkus.http.auth.permission.api.paths=/api/*
+quarkus.http.auth.permission.api.policy=authenticated
+quarkus.http.auth.permission.api-docs.paths=/v3/api-docs,/v3/api-docs/*
+quarkus.http.auth.permission.api-docs.policy=admin-role
+quarkus.http.auth.permission.management-public.paths=/management/health,/management/health/*,/management/info,/management/prometheus
+quarkus.http.auth.permission.management-public.policy=permit
+quarkus.http.auth.permission.management.paths=/management/*
+quarkus.http.auth.permission.management.policy=admin-role
 
 quarkus.native.additional-build-args=\
 <%_ if (authenticationType === 'jwt') { _%>
@@ -88,11 +189,10 @@ quarkus.container-image.tag=latest
 <%_ } _%>
 
 <%if (authenticationType === 'oauth2') { _%>
-# OAuth 2.0 and OIDC
+# OAuth 2.0 and OIDC, the secret of the client in application-secret-samples.properties
 quarkus.oidc.enabled=true
 quarkus.oidc.auth-server-url=http://localhost:9080/realms/jhipster
 quarkus.oidc.client-id=web_app
-quarkus.oidc.credentials.secret=web_app
 quarkus.oidc.application-type=hybrid
 quarkus.oidc.authentication.scopes=profile,address,email,phone,offline_access
 quarkus.oidc.authentication.cookie-path=/

@@ -19,7 +19,7 @@
 package <%=packageName%>.security.jwt;
 
 import <%=packageName%>.config.JHipsterProperties;
-import io.quarkus.security.runtime.QuarkusSecurityIdentity;
+import io.quarkus.security.identity.SecurityIdentity;
 import java.io.InputStream;
 import java.nio.charset.Charset;
 import java.security.Key;
@@ -68,7 +68,7 @@ public class TokenProvider {
     @PostConstruct
     void init() throws Exception {}
 
-    public String createToken(QuarkusSecurityIdentity identity, boolean rememberMe) {
+    public String createToken(SecurityIdentity identity, boolean rememberMe) {
         String authorities = String.join(", ", identity.getRoles());
         long now = (new Date()).getTime();
         Date validity;

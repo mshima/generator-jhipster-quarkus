@@ -1,0 +1,417 @@
+<%#
+ Copyright 2020-2026 the original author or authors from the JHipster project.
+
+ This file is part of the JHipster project, see https://www.jhipster.tech/
+ for more information.
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+-%>
+package <%= packageName %>.web.rest.errors;
+
+import <%= packageName %>.security.BearerChallenge;
+<%_ if (databaseTypeMongodb) { _%>
+import com.mongodb.ErrorCategory;
+import com.mongodb.MongoWriteException;
+<%_ } _%>
+import io.quarkus.runtime.configuration.ConfigUtils;
+import io.quarkus.security.AuthenticationFailedException;
+import io.quarkus.security.ForbiddenException;
+import io.quarkus.security.UnauthorizedException;
+import jakarta.enterprise.inject.Any;
+import jakarta.enterprise.inject.spi.Bean;
+import jakarta.enterprise.inject.spi.BeanManager;
+import jakarta.inject.Inject;
+<%_ if (databaseTypeSql) { _%>
+import jakarta.persistence.EntityNotFoundException;
+import jakarta.persistence.OptimisticLockException;
+<%_ } _%>
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.ConstraintViolationException;
+import jakarta.validation.ElementKind;
+import jakarta.validation.Path;
+import jakarta.ws.rs.HttpMethod;
+import jakarta.ws.rs.NotAcceptableException;
+import jakarta.ws.rs.NotAllowedException;
+import jakarta.ws.rs.NotFoundException;
+import jakarta.ws.rs.NotSupportedException;
+import jakarta.ws.rs.WebApplicationException;
+import jakarta.ws.rs.core.HttpHeaders;
+import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.UriInfo;
+import java.lang.annotation.Annotation;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
+<%_ if (databaseTypeSql) { _%>
+import org.hibernate.PropertyValueException;
+import org.hibernate.StaleStateException;
+import org.hibernate.TransientObjectException;
+import org.hibernate.exception.DataException;
+<%_ } _%>
+import org.jboss.resteasy.reactive.server.ServerExceptionMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import tools.jackson.core.JacksonException;
+
+/**
+ * Translates the exceptions of the REST layer into problems of the API (RFC 9457), with the body and the headers the
+ * clients read: one place for every error, the ones of the application, of the validation, of the framework and of
+ * the database. In production a detail never tells the cause of an unexpected error.
+ */
+public class ExceptionTranslator {
+
+    private static final Logger LOG = LoggerFactory.getLogger(ExceptionTranslator.class);
+
+    /** The objects of the user, whose fields are translated by the keys of the screens of the user management. */
+    private static final Set<String> USER_OBJECTS = Set.of(
+        "User",
+        "UserDTO",
+        "AdminUserDTO",
+        "ManagedUserVM",
+        "UserResource",
+        "AccountResource"
+    );
+
+    private static final Pattern PATH_PARAMETER = Pattern.compile("\\{\\s*[\\w.-]+\\s*(:\\s*((?:[^{}]|\\{[^{}]*})*))?}");
+
+    private static volatile List<ResourceMethod> resourceMethods;
+
+    @ConfigProperty(name = "application.name")
+    String applicationName;
+
+    @Inject
+    BeanManager beanManager;
+
+    @ServerExceptionMapper
+    public Response badRequestAlert(BadRequestAlertException exception, UriInfo uriInfo) {
+        String message = "error." + exception.getErrorKey();
+        return Problem.of(400)
+            .type(exception.getType())
+            .message(message)
+            .params(exception.getEntityName())
+            .path(path(uriInfo))
+            .header("X-" + applicationName + "-error", message)
+            .header("X-" + applicationName + "-params", exception.getEntityName())
+            .toResponse();
+    }
+
+    @ServerExceptionMapper
+    public Response constraintViolation(ConstraintViolationException exception, UriInfo uriInfo) {
+        List<FieldErrorVM> fieldErrors = new ArrayList<>();
+        for (ConstraintViolation<?> violation : exception.getConstraintViolations()) {
+            fieldErrors.add(fieldError(violation));
+        }
+        return Problem.of(400)
+            .type(ErrorConstants.CONSTRAINT_VIOLATION_TYPE)
+            .message(ErrorConstants.ERR_VALIDATION)
+            .detail(ErrorConstants.VALIDATION_DETAIL)
+            .fieldErrors(fieldErrors)
+            .path(path(uriInfo))
+            .toResponse();
+    }
+
+    @ServerExceptionMapper
+    public Response notFound(NotFoundException exception, UriInfo uriInfo) {
+        if (exception.getCause() != null) {
+            // A parameter of the path that is not of its type: the request is wrong, not the resource missing
+            return Problem.of(400).detail(conversionDetail(uriInfo)).path(path(uriInfo)).toResponse();
+        }
+        return Problem.of(404).detail(Problem.reason(404)).path(path(uriInfo)).toResponse();
+    }
+
+    @ServerExceptionMapper
+    public Response notAllowed(NotAllowedException exception, UriInfo uriInfo) {
+        Problem problem = Problem.of(405).detail(Problem.reason(405)).path(path(uriInfo));
+        Set<String> allowed = allowedMethods(uriInfo.getPath());
+        if (!allowed.isEmpty()) {
+            problem.header("Allow", String.join(", ", allowed));
+        }
+        return problem.toResponse();
+    }
+
+    @ServerExceptionMapper
+    public Response notSupported(NotSupportedException exception, UriInfo uriInfo, HttpHeaders headers) {
+        String contentType = headers.getHeaderString(HttpHeaders.CONTENT_TYPE);
+        String detail = contentType == null ? Problem.reason(415) : "Content-Type '" + contentType + "' is not supported.";
+        return Problem.of(415).detail(detail).path(path(uriInfo)).toResponse();
+    }
+
+    @ServerExceptionMapper
+    public Response notAcceptable(NotAcceptableException exception, UriInfo uriInfo) {
+        return Problem.of(406).detail(Problem.reason(406)).path(path(uriInfo)).toResponse();
+    }
+
+    @ServerExceptionMapper
+    public Response unreadable(JacksonException exception, UriInfo uriInfo) {
+        return Problem.of(400).detail(ErrorConstants.UNREADABLE_DETAIL).path(path(uriInfo)).toResponse();
+    }
+
+    @ServerExceptionMapper
+    public Response mismatchedInput(tools.jackson.databind.exc.MismatchedInputException exception, UriInfo uriInfo) {
+        return unreadable(exception, uriInfo);
+    }
+
+    @ServerExceptionMapper
+    public Response authenticationFailed(AuthenticationFailedException exception, UriInfo uriInfo) {
+        return Problem.of(401).detail("Invalid credentials").path(path(uriInfo)).toResponse();
+    }
+
+    @ServerExceptionMapper
+    public Response unauthorized(UnauthorizedException exception, UriInfo uriInfo) {
+        return Problem.of(401)
+            .detail(Problem.reason(401))
+            .path(path(uriInfo))
+            .header("WWW-Authenticate", BearerChallenge.unauthenticated(baseUrl(uriInfo)))
+            .toResponse();
+    }
+
+    @ServerExceptionMapper
+    public Response forbidden(ForbiddenException exception, UriInfo uriInfo, HttpHeaders headers) {
+        Problem problem = Problem.of(403).detail(Problem.reason(403)).path(path(uriInfo));
+        if (BearerChallenge.hasBearerToken(headers.getHeaderString(HttpHeaders.AUTHORIZATION))) {
+            problem.header("WWW-Authenticate", BearerChallenge.insufficientScope());
+        }
+        return problem.toResponse();
+    }
+
+    @ServerExceptionMapper
+    public Response webApplication(WebApplicationException exception, UriInfo uriInfo) {
+        int status = exception.getResponse().getStatus();
+        if (status == 400 && causedBy(exception, JacksonException.class)) {
+            return unreadable(null, uriInfo);
+        }
+        if (status == 400 && exception.getCause() != null) {
+            // A parameter of the query or of a header that is not of its type
+            return Problem.of(400).detail(conversionDetail(uriInfo)).path(path(uriInfo)).toResponse();
+        }
+        if (status >= 500) {
+            return unexpected(exception, uriInfo);
+        }
+        Problem problem = Problem.of(status).detail(Problem.reason(status)).path(path(uriInfo));
+        exception
+            .getResponse()
+            .getHeaders()
+            .forEach((name, values) -> {
+                if (!values.isEmpty() && !HttpHeaders.CONTENT_TYPE.equalsIgnoreCase(name)) {
+                    problem.header(name, String.valueOf(values.get(0)));
+                }
+            });
+        return problem.toResponse();
+    }
+
+    @ServerExceptionMapper
+    public Response unexpected(Throwable exception, UriInfo uriInfo) {
+        for (Throwable cause = exception; cause != null; cause = cause.getCause() == cause ? null : cause.getCause()) {
+            if (cause instanceof ConstraintViolationException constraintViolation) {
+                return constraintViolation(constraintViolation, uriInfo);
+            }
+            if (cause instanceof BadRequestAlertException badRequestAlert) {
+                return badRequestAlert(badRequestAlert, uriInfo);
+            }
+<%_ if (databaseTypeSql) { _%>
+            if (cause instanceof OptimisticLockException || cause instanceof StaleStateException) {
+                return Problem.of(409).message(ErrorConstants.ERR_CONCURRENCY_FAILURE).path(path(uriInfo)).toResponse();
+            }
+            if (
+                cause instanceof org.hibernate.exception.ConstraintViolationException ||
+                cause instanceof DataException ||
+                cause instanceof PropertyValueException ||
+                cause instanceof TransientObjectException ||
+                cause instanceof EntityNotFoundException
+            ) {
+                return dataIntegrityViolation(cause, uriInfo);
+            }
+<%_ } _%>
+<%_ if (databaseTypeMongodb) { _%>
+            if (cause instanceof MongoWriteException write && write.getError().getCategory() == ErrorCategory.DUPLICATE_KEY) {
+                return dataIntegrityViolation(cause, uriInfo);
+            }
+<%_ } _%>
+        }
+        LOG.error("Unexpected error on {}", uriInfo.getPath(), exception);
+        String detail = isProduction() || exception.getMessage() == null ? ErrorConstants.UNEXPECTED_DETAIL : exception.getMessage();
+        return Problem.of(500).detail(detail).path(path(uriInfo)).toResponse();
+    }
+
+    private Response dataIntegrityViolation(Throwable cause, UriInfo uriInfo) {
+        LOG.debug("Data integrity violation on {}", uriInfo.getPath(), cause);
+        String detail = isProduction() || cause.getMessage() == null ? ErrorConstants.DATA_ACCESS_DETAIL : cause.getMessage();
+        return Problem.of(400).message(ErrorConstants.ERR_DATA_INTEGRITY_VIOLATION).detail(detail).path(path(uriInfo)).toResponse();
+    }
+
+    private static FieldErrorVM fieldError(ConstraintViolation<?> violation) {
+        String parameter = null;
+        List<String> properties = new ArrayList<>();
+        for (Path.Node node : violation.getPropertyPath()) {
+            if (node.getKind() == ElementKind.PARAMETER) {
+                parameter = node.getName();
+            } else if (
+                node.getKind() != ElementKind.METHOD &&
+                node.getKind() != ElementKind.CONSTRUCTOR &&
+                node.getKind() != ElementKind.RETURN_VALUE &&
+                node.getKind() != ElementKind.CROSS_PARAMETER &&
+                node.getName() != null
+            ) {
+                properties.add(node.getName());
+            }
+        }
+        String field = properties.isEmpty() ? (parameter != null ? parameter : violation.getPropertyPath().toString()) : String.join(".", properties);
+        Object leaf = violation.getLeafBean();
+        String objectName = properties.isEmpty() || leaf == null
+            ? objectName(violation.getRootBeanClass())
+            : objectName(leaf.getClass());
+        if (USER_OBJECTS.contains(className(violation.getRootBeanClass()))) {
+            objectName = "userManagement";
+        }
+        String code = violation.getConstraintDescriptor().getAnnotation().annotationType().getSimpleName();
+        return new FieldErrorVM(objectName, field, violation.getMessage(), code);
+    }
+
+    /**
+     * The name of an object in the keys of the clients: the user is {@code userManagement}, an entity its instance
+     * name, without the suffix of a DTO, and a resource the name of its entity.
+     */
+    private static String objectName(Class<?> type) {
+        String name = className(type);
+        if (USER_OBJECTS.contains(name)) {
+            return "userManagement";
+        }
+        if (name.endsWith("DTO")) {
+            name = name.substring(0, name.length() - 3);
+        } else if (name.endsWith("Resource")) {
+            name = name.substring(0, name.length() - 8);
+        }
+        return name.isEmpty() ? name : Character.toLowerCase(name.charAt(0)) + name.substring(1);
+    }
+
+    /** The name of a class, without the suffix of the subclass or the proxy the container makes of it. */
+    private static String className(Class<?> type) {
+        if (type == null) {
+            return "";
+        }
+        String name = type.getSimpleName();
+        int generated = name.indexOf('_');
+        return generated > 0 ? name.substring(0, generated) : name;
+    }
+
+    private static String conversionDetail(UriInfo uriInfo) {
+        var parameters = uriInfo.getPathParameters();
+        if (parameters.size() == 1) {
+            Map.Entry<String, List<String>> parameter = parameters.entrySet().iterator().next();
+            if (!parameter.getValue().isEmpty()) {
+                return "Failed to convert '" + parameter.getKey() + "' with value: '" + parameter.getValue().get(0) + "'";
+            }
+        }
+        return "Failed to convert a parameter of the request";
+    }
+
+    /**
+     * The methods of the routes of a path, for the {@code Allow} header of a method that is not one of them.
+     */
+    private Set<String> allowedMethods(String path) {
+        String normalized = normalize(path);
+        Set<String> allowed = new TreeSet<>();
+        for (ResourceMethod method : resourceMethods()) {
+            if (method.pattern().matcher(normalized).matches()) {
+                allowed.add(method.httpMethod());
+            }
+        }
+        return allowed;
+    }
+
+    private List<ResourceMethod> resourceMethods() {
+        List<ResourceMethod> methods = resourceMethods;
+        if (methods == null) {
+            methods = new ArrayList<>();
+            for (Bean<?> bean : beanManager.getBeans(Object.class, Any.Literal.INSTANCE)) {
+                Class<?> type = bean.getBeanClass();
+                jakarta.ws.rs.Path classPath = type.getAnnotation(jakarta.ws.rs.Path.class);
+                if (classPath == null) {
+                    continue;
+                }
+                for (Method method : type.getMethods()) {
+                    String httpMethod = httpMethod(method);
+                    if (httpMethod == null) {
+                        continue;
+                    }
+                    jakarta.ws.rs.Path methodPath = method.getAnnotation(jakarta.ws.rs.Path.class);
+                    String template = normalize(classPath.value() + "/" + (methodPath == null ? "" : methodPath.value()));
+                    methods.add(new ResourceMethod(httpMethod, Pattern.compile(regex(template))));
+                }
+            }
+            resourceMethods = methods;
+        }
+        return methods;
+    }
+
+    private static String httpMethod(Method method) {
+        for (Annotation annotation : method.getAnnotations()) {
+            HttpMethod httpMethod = annotation.annotationType().getAnnotation(HttpMethod.class);
+            if (httpMethod != null) {
+                return httpMethod.value();
+            }
+        }
+        return null;
+    }
+
+    private static String regex(String template) {
+        StringBuilder regex = new StringBuilder();
+        Matcher matcher = PATH_PARAMETER.matcher(template);
+        int start = 0;
+        while (matcher.find()) {
+            regex.append(Pattern.quote(template.substring(start, matcher.start())));
+            regex
+                .append('(')
+                .append(matcher.group(2) != null ? matcher.group(2).trim() : "[^/]+")
+                .append(')');
+            start = matcher.end();
+        }
+        regex.append(Pattern.quote(template.substring(start)));
+        return regex.toString();
+    }
+
+    private static String normalize(String path) {
+        String normalized = ("/" + path).replaceAll("/+", "/");
+        return normalized.length() > 1 && normalized.endsWith("/") ? normalized.substring(0, normalized.length() - 1) : normalized;
+    }
+
+    private static boolean causedBy(Throwable exception, Class<? extends Throwable> type) {
+        for (Throwable cause = exception; cause != null; cause = cause.getCause() == cause ? null : cause.getCause()) {
+            if (type.isInstance(cause)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String path(UriInfo uriInfo) {
+        return uriInfo.getRequestUri().getRawPath();
+    }
+
+    private static String baseUrl(UriInfo uriInfo) {
+        String base = uriInfo.getBaseUri().toString();
+        return base.endsWith("/") ? base.substring(0, base.length() - 1) : base;
+    }
+
+    private static boolean isProduction() {
+        return ConfigUtils.getProfiles().contains("prod");
+    }
+
+    private record ResourceMethod(String httpMethod, Pattern pattern) {}
+}

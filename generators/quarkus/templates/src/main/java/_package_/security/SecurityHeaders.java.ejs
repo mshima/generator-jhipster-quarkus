@@ -1,0 +1,94 @@
+<%#
+ Copyright 2020-2026 the original author or authors from the JHipster project.
+
+ This file is part of the JHipster project, see https://www.jhipster.tech/
+ for more information.
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+-%>
+package <%= packageName %>.security;
+
+import io.quarkus.vertx.http.runtime.filters.Filters;
+import io.vertx.core.MultiMap;
+import io.vertx.core.http.HttpServerResponse;
+import io.vertx.ext.web.RoutingContext;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.event.Observes;
+<%_ if (!skipClient) { _%>
+import org.eclipse.microprofile.config.inject.ConfigProperty;
+<%_ } _%>
+
+/**
+ * The headers of every response: the security headers, the {@code Strict-Transport-Security} of a request that
+ * reached the application by HTTPS (on its own connection, or through a proxy the deployment declared), and the
+ * caching. An answer that tells no caching of its own, the API and the management, is kept from every cache; a page
+ * of the client is never cached; and an answer a shared cache may keep never carries a cookie.
+ */
+@ApplicationScoped
+public class SecurityHeaders {
+
+    /** Before every other filter, so that their answers get the headers too. */
+    public static final int PRIORITY = 4000;
+
+    private static final String REGISTERED = SecurityHeaders.class.getName() + ".registered";
+<%_ if (!skipClient) { _%>
+
+    @ConfigProperty(name = "jhipster.security.content-security-policy")
+    String contentSecurityPolicy;
+<%_ } _%>
+
+    void register(@Observes Filters filters) {
+        filters.register(this::filter, PRIORITY);
+    }
+
+    private void filter(RoutingContext context) {
+        if (context.get(REGISTERED) == null) {
+            // Once, also when the request is routed again (a route of the client answered by its page)
+            context.put(REGISTERED, Boolean.TRUE);
+            boolean secure = "https".equalsIgnoreCase(context.request().scheme());
+            context.addHeadersEndHandler(ignored -> addHeaders(context.response(), secure));
+        }
+        context.next();
+    }
+
+    private void addHeaders(HttpServerResponse response, boolean secure) {
+        MultiMap headers = response.headers();
+        headers.set("X-Content-Type-Options", "nosniff");
+        headers.set("X-XSS-Protection", "0");
+<%_ if (skipClient) { _%>
+        headers.set("X-Frame-Options", "DENY");
+<%_ } else { _%>
+        headers.set("X-Frame-Options", "SAMEORIGIN");
+        headers.set("Content-Security-Policy", contentSecurityPolicy);
+        headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+        headers.set(
+            "Permissions-Policy",
+            "camera=(), fullscreen=(self), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), midi=(), payment=(), sync-xhr=()"
+        );
+<%_ } _%>
+        if (secure) {
+            headers.set("Strict-Transport-Security", "max-age=31536000 ; includeSubDomains");
+        }
+        String cacheControl = headers.get("Cache-Control");
+        String contentType = headers.get("Content-Type");
+        boolean page = contentType != null && contentType.startsWith("text/html");
+        if (response.getStatusCode() != 304 && (cacheControl == null || page)) {
+            headers.set("Cache-Control", "no-cache, no-store, max-age=0, must-revalidate");
+            headers.set("Pragma", "no-cache");
+            headers.set("Expires", "0");
+        } else if (cacheControl != null && cacheControl.contains("public")) {
+            // A shared cache may keep this answer: it never carries the cookies of a user
+            headers.remove("Set-Cookie");
+        }
+    }
+}

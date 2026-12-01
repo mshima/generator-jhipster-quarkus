@@ -47,7 +47,7 @@ export const serverFiles = {
             templates: ['default_banner.txt'],
         },
         javaMainResourceTemplatesBlock({
-            templates: ['application.properties'],
+            templates: ['application.properties', 'application-secret-samples.properties'],
         }),
     ],
     serverTestSupport: [
@@ -60,8 +60,10 @@ export const serverFiles = {
             templates: [
                 'config/Constants.java',
                 'config/JHipsterProperties.java',
-                'config/JsonbConfiguration.java',
+                'config/JacksonConfiguration.java',
                 'config/LocalDateProvider.java',
+                'config/CorsFilter.java',
+                'config/ProxyConfigurationCheck.java',
             ],
         }),
         javaTestPackageTemplatesBlock({
@@ -70,17 +72,39 @@ export const serverFiles = {
     ],
     security: [
         javaMainPackageTemplatesBlock({
-            templates: ['security/AuthoritiesConstants.java'],
+            templates: [
+                'security/AuthoritiesConstants.java',
+                'security/BearerChallenge.java',
+                'security/ProblemAuthenticationChallenge.java',
+                'security/ProtectedResourceMetadataFilter.java',
+                'security/RequestFirewall.java',
+                'security/SecurityHeaders.java',
+            ],
         }),
     ],
     management: [
         javaMainPackageTemplatesBlock({
-            condition: ctx => ctx.generateAuthenticationApi,
-            templates: ['service/dto/ManagementInfoDTO.java', 'service/ManagementInfoService.java', 'web/rest/ManagementInfoResource.java'],
+            templates: [
+                'service/dto/ManagementInfoDTO.java',
+                'service/ManagementInfoService.java',
+                'web/rest/ManagementInfoResource.java',
+                'web/rest/ManagementHealthResource.java',
+            ],
         }),
         javaTestPackageTemplatesBlock({
-            condition: ctx => ctx.generateAuthenticationApi,
             templates: ['web/rest/ManagementInfoResourceTest.java'],
+        }),
+        // The endpoints of the admin screens of the client
+        javaMainPackageTemplatesBlock({
+            condition: ctx => ctx.withAdminUi,
+            templates: [
+                'web/rest/JHipsterMetricsEndpoint.java',
+                'web/rest/JHipsterConfigurationEndpoint.java',
+                'web/rest/JHipsterLoggersEndpoint.java',
+                'web/rest/vm/ConfigPropsVM.java',
+                'web/rest/vm/EnvVM.java',
+                'web/rest/vm/LoggerVM.java',
+            ],
         }),
     ],
     serverJavaWebRestError: [
@@ -88,27 +112,20 @@ export const serverFiles = {
             templates: [
                 'web/rest/errors/BadRequestAlertException.java',
                 'web/rest/errors/ErrorConstants.java',
-                'web/rest/errors/ConstraintViolationExceptionMapper.java',
+                'web/rest/errors/ExceptionTranslator.java',
                 'web/rest/errors/FieldErrorVM.java',
+                'web/rest/errors/HttpErrorHandlers.java',
+                'web/rest/errors/Problem.java',
             ],
         }),
     ],
     serverJavaWeb: [
         javaMainPackageTemplatesBlock({
-            templates: [
-                'web/rest/JHipsterMetricsEndpoint.java',
-                'web/rest/JHipsterConfigurationEndpoint.java',
-                'web/rest/vm/ConfigPropsVM.java',
-                'web/rest/vm/EnvVM.java',
-                'web/util/HeaderUtil.java',
-                'web/util/ResponseUtil.java',
-                'web/rest/JHipsterLoggersEndpoint.java',
-                'web/rest/vm/LoggerVM.java',
-            ],
+            templates: ['web/util/HeaderUtil.java', 'web/util/ResponseUtil.java'],
         }),
         javaMainPackageTemplatesBlock({
             condition: generator => !generator.skipClient,
-            templates: ['web/rest/SpaFilter.java'],
+            templates: ['config/ClientForwardFilter.java'],
         }),
     ],
 };

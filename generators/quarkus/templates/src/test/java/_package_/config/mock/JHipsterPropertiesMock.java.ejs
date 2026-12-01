@@ -56,6 +56,8 @@ public class JHipsterPropertiesMock {
         Mockito.when(spyJHipsterProperties.security().authentication().jwt()).thenReturn(spyJwt);
         Mockito.when(spyJHipsterProperties.security().authentication().jwt().privateKey()).thenReturn(spyPrivateKey);
 
+<%_ } _%>
+<%_ if (authenticationType === 'jwt' && generateUserManagement) { _%>
         JHipsterProperties.Mail spyMail = Mockito.spy(jHipsterProperties.mail());
         Mockito.when(spyJHipsterProperties.mail()).thenReturn(spyMail);
 <%_ } _%>

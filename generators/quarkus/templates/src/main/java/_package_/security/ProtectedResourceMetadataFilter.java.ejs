@@ -1,0 +1,65 @@
+<%#
+ Copyright 2020-2026 the original author or authors from the JHipster project.
+
+ This file is part of the JHipster project, see https://www.jhipster.tech/
+ for more information.
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+-%>
+package <%= packageName %>.security;
+
+import io.quarkus.vertx.http.runtime.filters.Filters;
+import io.vertx.core.http.HttpMethod;
+import io.vertx.core.json.JsonArray;
+import io.vertx.core.json.JsonObject;
+import io.vertx.ext.web.RoutingContext;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.event.Observes;
+
+/**
+ * The metadata of the protected resource (RFC 9728), {@code GET /.well-known/oauth-protected-resource}, and of a
+ * resource under it: public, and answered before the authentication, so that a client with an invalid token reads it
+ * too.
+ */
+@ApplicationScoped
+public class ProtectedResourceMetadataFilter {
+
+    /** Before the authentication. */
+    public static final int PRIORITY = 1000;
+
+    void register(@Observes Filters filters) {
+        filters.register(this::filter, PRIORITY);
+    }
+
+    private void filter(RoutingContext context) {
+        String path = context.request().path();
+        HttpMethod method = context.request().method();
+        boolean metadata = path.equals(BearerChallenge.METADATA_PATH) || path.startsWith(BearerChallenge.METADATA_PATH + "/");
+        if (!metadata || (method != HttpMethod.GET && method != HttpMethod.HEAD)) {
+            context.next();
+            return;
+        }
+        String resource = BearerChallenge.baseUrl(context.request()) + path.substring(BearerChallenge.METADATA_PATH.length());
+        JsonObject body = new JsonObject()
+            .put("resource", resource)
+            .put("bearer_methods_supported", new JsonArray().add("header"))
+            .put("tls_client_certificate_bound_access_tokens", false);
+        context
+            .response()
+            .putHeader("Content-Type", "application/json")
+            .putHeader("Cache-Control", "no-cache, no-store, max-age=0, must-revalidate")
+            .putHeader("Pragma", "no-cache")
+            .putHeader("Expires", "0")
+            .end(body.encode());
+    }
+}

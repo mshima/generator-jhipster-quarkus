@@ -165,8 +165,11 @@ export default class extends BaseApplicationGenerator {
                                 './gradlew build -Dquarkus.native.enabled=true -Dquarkus.package.jar.enabled=false -x webapp -x test',
                             'ci:e2e:dev': 'concurrently -k -s first "./gradlew" "npm run e2e:headless"',
                             'ci:e2e:server:start':
-                                'java -jar build/quarkus-app/quarkus-run.$npm_package_config_packaging -Dquarkus.profile=$npm_package_config_default_environment',
+                                'java -Dquarkus.profile=$npm_package_config_default_environment,secret-samples -jar build/quarkus-app/quarkus-run.$npm_package_config_packaging',
                             'java:jar': './gradlew build -x test -x integrationTest',
+                            // The production build with the sample secrets, never a deployment
+                            'try-it':
+                                './gradlew -Pprod clean build -x test -x integrationTest && java -Dquarkus.profile=prod,secret-samples -jar build/quarkus-app/quarkus-run.jar',
                         },
                     });
                 } else {
@@ -175,7 +178,10 @@ export default class extends BaseApplicationGenerator {
                             'ci:native:prod': './mvnw verify -Pnative,-webapp',
                             'ci:e2e:dev': 'concurrently -k -s first "./mvnw" "npm run e2e:headless"',
                             'ci:e2e:server:start':
-                                'java -jar target/quarkus-app/quarkus-run.$npm_package_config_packaging -Dquarkus.profile=$npm_package_config_default_environment',
+                                'java -Dquarkus.profile=$npm_package_config_default_environment,secret-samples -jar target/quarkus-app/quarkus-run.$npm_package_config_packaging',
+                            // The production build with the sample secrets, never a deployment
+                            'try-it':
+                                './mvnw -ntp -Pprod clean verify -DskipTests && java -Dquarkus.profile=prod,secret-samples -jar target/quarkus-app/quarkus-run.jar',
                         },
                     });
                 }

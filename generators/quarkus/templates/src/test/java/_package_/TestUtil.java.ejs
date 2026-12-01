@@ -35,13 +35,11 @@ import io.restassured.mapper.ObjectMapperSerializationContext;
 <%_ if(authenticationType === 'oauth2') { _%>
 import <%=packageName%>.infrastructure.MockOidcServerTestResource;
 <%_ } _%>
-import jakarta.json.bind.Jsonb;
-import jakarta.json.bind.JsonbBuilder;
-import jakarta.json.bind.JsonbConfig;
 <%_ if(!skipUserManagement) { _%>
 import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MediaType;
 <%_ } _%>
+import tools.jackson.databind.json.JsonMapper;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.Temporal;
@@ -114,19 +112,22 @@ public final class TestUtil {
     }
 
 <%_ } _%>
+    /** The JSON mapper of the tests: Jackson, as the application. */
     public static ObjectMapper jsonbObjectMapper() {
-        final var config = new JsonbConfig().withDateFormat(DATE_TIME_FORMAT, null);
-        final Jsonb jsonb = JsonbBuilder.create(config);
+        final JsonMapper jsonMapper = JsonMapper.builder().build();
         return new ObjectMapper() {
 
             @Override
             public Object deserialize(ObjectMapperDeserializationContext context) {
-                return jsonb.fromJson(context.getDataToDeserialize().asString(), context.getType());
+                return jsonMapper.readValue(
+                    context.getDataToDeserialize().asString(),
+                    jsonMapper.getTypeFactory().constructType(context.getType())
+                );
             }
 
             @Override
             public Object serialize(ObjectMapperSerializationContext context) {
-                return jsonb.toJson(context.getObjectToSerialize());
+                return jsonMapper.writeValueAsString(context.getObjectToSerialize());
             }
         };
     }

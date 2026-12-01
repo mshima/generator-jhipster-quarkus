@@ -1,0 +1,93 @@
+<%#
+ Copyright 2020-2026 the original author or authors from the JHipster project.
+
+ This file is part of the JHipster project, see https://www.jhipster.tech/
+ for more information.
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+-%>
+package <%= packageName %>.security;
+
+import io.vertx.core.http.HttpServerRequest;
+import io.vertx.core.net.HostAndPort;
+import java.util.Locale;
+
+/**
+ * The {@code WWW-Authenticate} challenges of a bearer token (RFC 6750), with the metadata of the protected resource
+ * (RFC 9728). The description of an invalid token is neutral: it never tells the cause the library found.
+ */
+public final class BearerChallenge {
+
+    public static final String METADATA_PATH = "/.well-known/oauth-protected-resource";
+
+    private static final String ERROR_URI = "https://tools.ietf.org/html/rfc6750#section-3.1";
+
+    private BearerChallenge() {}
+
+    /** The challenge of a request without a token. */
+    public static String unauthenticated(String baseUrl) {
+        return "Bearer resource_metadata=\"" + baseUrl + METADATA_PATH + "\"";
+    }
+
+    /** The challenge of a request with a token that is not valid. */
+    public static String invalidToken(String baseUrl, Throwable failure) {
+        String description = isExpired(failure) ? "The access token expired" : "The access token is invalid";
+        return (
+            "Bearer error=\"invalid_token\", error_description=\"" +
+            description +
+            "\", error_uri=\"" +
+            ERROR_URI +
+            "\", resource_metadata=\"" +
+            baseUrl +
+            METADATA_PATH +
+            "\""
+        );
+    }
+
+    /** The challenge of a token without the authority a request needs. */
+    public static String insufficientScope() {
+        return (
+            "Bearer error=\"insufficient_scope\", " +
+            "error_description=\"The request requires higher privileges than provided by the access token.\", " +
+            "error_uri=\"" +
+            ERROR_URI +
+            "\""
+        );
+    }
+
+    /** Whether a request carries a bearer token. */
+    public static boolean hasBearerToken(String authorization) {
+        return authorization != null && authorization.regionMatches(true, 0, "Bearer ", 0, 7);
+    }
+
+    /** The scheme, the host and the port the request reached, without a slash at the end. */
+    public static String baseUrl(HttpServerRequest request) {
+        HostAndPort authority = request.authority();
+        String host = authority == null ? "localhost" : authority.host();
+        int port = authority == null ? -1 : authority.port();
+        return request.scheme() + "://" + host + (port >= 0 ? ":" + port : "");
+    }
+
+    private static boolean isExpired(Throwable failure) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            String message = cause.getMessage();
+            if (message != null && message.toLowerCase(Locale.ROOT).contains("expired")) {
+                return true;
+            }
+            if (cause.getCause() == cause) {
+                break;
+            }
+        }
+        return false;
+    }
+}

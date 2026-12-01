@@ -49,6 +49,12 @@ export const userManagementFiles = {
             templates: ['domain/AuthorityTest.java', 'web/rest/AuthorityResourceTest.java'],
         }),
     ],
+    loginVM: [
+        javaMainPackageTemplatesBlock({
+            condition: ctx => ctx.authenticationTypeJwt && ctx.generateAuthenticationApi,
+            templates: ['web/rest/vm/LoginVM.java'],
+        }),
+    ],
     accountResource: [
         javaMainPackageTemplatesBlock({
             condition: ctx => ctx.generateAuthenticationApi,
@@ -70,7 +76,6 @@ export const userManagementFiles = {
                 'security/UserNotActivatedException.java',
                 'security/RandomUtil.java',
                 'web/rest/vm/KeyAndPasswordVM.java',
-                'web/rest/vm/LoginVM.java',
                 'web/rest/vm/ManagedUserVM.java',
                 'web/rest/errors/EmailAlreadyUsedException.java',
                 'web/rest/errors/EmailNotFoundException.java',

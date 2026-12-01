@@ -22,15 +22,16 @@ import io.quarkus.oidc.IdToken;
 import io.quarkus.oidc.OidcConfigurationMetadata;
 import io.quarkus.oidc.runtime.DefaultTenantConfigResolver;
 import io.quarkus.security.Authenticated;
+import io.vertx.core.http.Cookie;
 import io.vertx.core.http.HttpHeaders;
+import io.vertx.core.http.HttpServerRequest;
+import io.vertx.core.http.HttpServerResponse;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.eclipse.microprofile.jwt.JsonWebToken;
 
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
@@ -40,7 +41,6 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import java.util.Map;
 
-import static java.util.Arrays.asList;
 
 /**
  * REST controller for managing global OIDC logout.
@@ -56,10 +56,10 @@ public class LogoutResource {
     Instance<JsonWebToken> idToken;
 
     @Context
-    HttpServletRequest request;
+    HttpServerRequest request;
 
     @Context
-    HttpServletResponse response;
+    HttpServerResponse response;
 
     @ConfigProperty(name = "quarkus.oidc.authentication.cookie-path")
     String cookiePath;
@@ -78,15 +78,10 @@ public class LogoutResource {
     @POST
     @Authenticated
     public Response logout() {
-        request.getSession().invalidate();
-        var cookies = request.getCookies();
-        if (cookies != null) asList(cookies)
-            .forEach(cookie -> {
-                cookie.setValue("");
-                cookie.setPath(cookiePath);
-                cookie.setMaxAge(0);
-                response.addCookie(cookie);
-            });
+        // The cookies of the login expire
+        for (Cookie cookie : request.cookies()) {
+            response.addCookie(Cookie.cookie(cookie.getName(), "").setPath(cookiePath).setMaxAge(0));
+        }
         var logoutUrl = new StringBuilder();
         String authServerUrl = configMetadata.getIssuer();
 

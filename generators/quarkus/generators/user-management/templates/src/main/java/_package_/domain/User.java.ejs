@@ -48,7 +48,7 @@ import java.util.Set;
 import jakarta.persistence.*;
 import org.hibernate.annotations.BatchSize;
 <%_ } _%>
-import jakarta.json.bind.annotation.JsonbTransient;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -104,7 +104,7 @@ public class User <% if (databaseType === 'sql') { %>extends PanacheEntityBase <
 <%_ if (databaseType === 'sql') { _%>
     @Column(name = "password_hash", length = 60, nullable = false)
 <%_ } _%>
-    @JsonbTransient
+    @JsonIgnore
     public String password;
 
 <%_ } _%>
@@ -150,14 +150,14 @@ public class User <% if (databaseType === 'sql') { %>extends PanacheEntityBase <
 <%_ if (databaseType === 'sql') { _%>
     @Column(name = "activation_key", length = 20)
 <%_ } _%>
-    @JsonbTransient
+    @JsonIgnore
     public String activationKey;
 
     @Size(max = 20)
 <%_ if (databaseType === 'sql') { _%>
     @Column(name = "reset_key", length = 20)
 <%_ } _%>
-    @JsonbTransient
+    @JsonIgnore
     public String resetKey;
 
 <%_ if (databaseType === 'sql') { _%>
@@ -177,7 +177,7 @@ public class User <% if (databaseType === 'sql') { %>extends PanacheEntityBase <
     <%_ } _%>
     @BatchSize(size = 20)
 <%_ } _%>
-    @JsonbTransient
+    @JsonIgnore
     public Set<Authority> authorities = new HashSet<>();
 
     //To move to an audit mechanism
@@ -185,28 +185,28 @@ public class User <% if (databaseType === 'sql') { %>extends PanacheEntityBase <
 <%_ if (databaseType === 'sql') { _%>
     @Column(name = "created_by", nullable = false, length = 50, updatable = false)
 <%_ } _%>
-    @JsonbTransient
+    @JsonIgnore
     public String createdBy = "";
 
     //    @CreatedDate
 <%_ if (databaseType === 'sql') { _%>
     @Column(name = "created_date", updatable = false)
 <%_ } _%>
-    @JsonbTransient
+    @JsonIgnore
     public Instant createdDate = Instant.now();
 
     //    @LastModifiedBy
 <%_ if (databaseType === 'sql') { _%>
     @Column(name = "last_modified_by", length = 50)
 <%_ } _%>
-    @JsonbTransient
+    @JsonIgnore
     public String lastModifiedBy = "";
 
     //    @LastModifiedDate
 <%_ if (databaseType === 'sql') { _%>
     @Column(name = "last_modified_date")
 <%_ } _%>
-    @JsonbTransient
+    @JsonIgnore
     public Instant lastModifiedDate = Instant.now();
 
     @Override

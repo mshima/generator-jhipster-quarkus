@@ -16,14 +16,31 @@
  See the License for the specific language governing permissions and
  limitations under the License.
 -%>
-package <%=packageName%>.web.rest.errors;
+package <%= packageName %>.web.rest.errors;
 
 import java.net.URI;
 
+/**
+ * The types and the message keys of the problems the API answers with.
+ */
 public final class ErrorConstants {
 
     public static final String PROBLEM_BASE_URL = "https://www.jhipster.tech/problem";
     public static final URI DEFAULT_TYPE = URI.create(PROBLEM_BASE_URL + "/problem-with-message");
+    public static final URI CONSTRAINT_VIOLATION_TYPE = URI.create(PROBLEM_BASE_URL + "/constraint-violation");
+
+    public static final String ERR_VALIDATION = "error.validation";
+    public static final String ERR_CONCURRENCY_FAILURE = "error.concurrencyFailure";
+    public static final String ERR_DATA_INTEGRITY_VIOLATION = "error.dataIntegrityViolation";
+
+    /** The detail of a validation error, the English text of its message key. */
+    public static final String VALIDATION_DETAIL = "Validation error on the server.";
+    /** The detail of an error the application did not expect, which never tells its cause in production. */
+    public static final String UNEXPECTED_DETAIL = "Unexpected runtime exception";
+    /** The detail of a database error in production. */
+    public static final String DATA_ACCESS_DETAIL = "Failure during data access";
+    /** The detail of a body that cannot be read. */
+    public static final String UNREADABLE_DETAIL = "Failed to read request";
 
     private ErrorConstants() {}
 }
