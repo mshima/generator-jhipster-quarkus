@@ -1,9 +1,14 @@
 ####
-# This Dockerfile is used in order to build a container that runs the Quarkus application in native (no JVM) mode
+# This Dockerfile builds a container that runs the Quarkus application in native (no JVM) mode, on the micro base
+# image tuned for Quarkus native executables.
 #
 # Before building the container image run:
 #
-# ./mvnw package -Pnative
+<%_ if (buildToolGradle) { _%>
+# ./gradlew -Pprod build -x test -x integrationTest -Dquarkus.native.enabled=true -Dquarkus.package.jar.enabled=false
+<%_ } else { _%>
+# ./mvnw -Pprod,native package -DskipTests
+<%_ } _%>
 #
 # Then, build the image with:
 #
@@ -11,18 +16,18 @@
 #
 # Then run the container using:
 #
-# docker run -i --rm -p 8080:8080 quarkus/<%= dasherizedBaseName %>
+# docker run -i --rm -p <%= serverPort %>:<%= serverPort %> quarkus/<%= dasherizedBaseName %>
 #
+# The application needs its services and its secrets: src/main/docker/app.yml runs it with them.
 ###
-FROM registry.access.redhat.com/ubi8/ubi-minimal:8.8
+FROM quay.io/quarkus/ubi10-quarkus-micro-image:2.0
 WORKDIR /work/
 RUN chown 1001 /work \
     && chmod "g+rwX" /work \
     && chown 1001:root /work
-COPY --chown=1001:root target/*-runner /work/application
+COPY --chown=1001:root --chmod=0755 <%= temporaryDir %>*-runner /work/application
 
-EXPOSE 8080
+EXPOSE <%= serverPort %>
 USER 1001
 
 ENTRYPOINT ["./application", "-Dquarkus.http.host=0.0.0.0"]
-

@@ -1,39 +1,40 @@
 ####
-# This Dockerfile is used in order to build a container that runs the Quarkus application in JVM mode
+# This Dockerfile builds a container that runs the Quarkus application in JVM mode.
 #
 # Before building the container image run:
 #
-# ./mvnw package
+<%_ if (buildToolGradle) { _%>
+# ./gradlew -Pprod clean build -x test -x integrationTest
+<%_ } else { _%>
+# ./mvnw -Pprod clean package -DskipTests
+<%_ } _%>
 #
 # Then, build the image with:
 #
-# docker build -f src/main/docker/Dockerfile.jvm -t quarkus/<%= dasherizedBaseName %> .
+# docker build -f src/main/docker/Dockerfile.jvm -t quarkus/<%= dasherizedBaseName %>-jvm .
 #
 # Then run the container using:
 #
-# docker run -i --rm -p 8080:8080 quarkus/<%= dasherizedBaseName %>
+# docker run -i --rm -p <%= serverPort %>:<%= serverPort %> quarkus/<%= dasherizedBaseName %>-jvm
 #
-# If you want to include the debug port into your docker image
-# you will have to expose the debug port (default 5005) like this :  EXPOSE 8080 5005
+# The application needs its services and its secrets: src/main/docker/app.yml runs it with them.
 #
-# Then run the container using :
-#
-# docker run -i --rm -p 8080:8080 -p 5005:5005 -e JAVA_ENABLE_DEBUG="true" quarkus/<%= dasherizedBaseName %>-jvm
-#
+# To debug it, expose the debug port (EXPOSE <%= serverPort %> 5005) and run the container with
+# -e JAVA_DEBUG=true -e JAVA_DEBUG_PORT=*:5005 -p 5005:5005.
 ###
-FROM registry.access.redhat.com/ubi8/openjdk-17:1.16
+FROM registry.access.redhat.com/ubi10/openjdk-21-runtime:1.24
 
 ENV LANGUAGE='en_US:en'
 
 # We make four distinct layers so if there are application changes the library layers can be re-used
-COPY target/quarkus-app/lib/ /deployments/lib/
-COPY target/quarkus-app/*.jar /deployments/
-COPY target/quarkus-app/app/ /deployments/app/
-COPY target/quarkus-app/quarkus/ /deployments/quarkus/
+COPY --chown=185 <%= temporaryDir %>quarkus-app/lib/ /deployments/lib/
+COPY --chown=185 <%= temporaryDir %>quarkus-app/*.jar /deployments/
+COPY --chown=185 <%= temporaryDir %>quarkus-app/app/ /deployments/app/
+COPY --chown=185 <%= temporaryDir %>quarkus-app/quarkus/ /deployments/quarkus/
 
-EXPOSE 8080
-USER 1001
-ENV JAVA_OPTS="-Dquarkus.http.host=0.0.0.0 -Djava.util.logging.manager=org.jboss.logmanager.LogManager"
+EXPOSE <%= serverPort %>
+USER 185
+ENV JAVA_OPTS_APPEND="-Dquarkus.http.host=0.0.0.0 -Djava.util.logging.manager=org.jboss.logmanager.LogManager"
 ENV JAVA_APP_JAR="/deployments/quarkus-run.jar"
 
 ENTRYPOINT [ "/opt/jboss/container/java/run/run-java.sh" ]
