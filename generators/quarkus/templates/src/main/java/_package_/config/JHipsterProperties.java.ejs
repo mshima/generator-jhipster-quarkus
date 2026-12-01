@@ -108,6 +108,10 @@ public interface JHipsterProperties {
             /** How long a session lasts without a request. */
             @WithDefault("PT30M")
             Duration timeout();
+
+            /** How long a session lasts after its login, whatever its requests. */
+            @WithDefault("PT8H")
+            Duration absoluteTimeout();
         }
 
         RememberMe rememberMe();

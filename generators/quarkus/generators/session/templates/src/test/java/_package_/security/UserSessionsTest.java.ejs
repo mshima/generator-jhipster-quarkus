@@ -29,11 +29,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import <%= packageName %>.SessionTestUtil;
 import <%= packageName %>.TestUtil;
+import <%= packageName %>.config.JHipsterProperties;
 import <%= packageName %>.domain.User;
 import <%= packageName %>.service.UserService;
 import <%= packageName %>.service.dto.AdminUserDTO;
 import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.response.Response;
 import jakarta.inject.Inject;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -44,6 +50,8 @@ import org.junit.jupiter.api.Test;
 /**
  * Tests of the end of the sessions of a user ({@link UserSessions}): its password, its activation, its login or its
  * authorities changed, or the user deleted, its sessions end; a change of the password keeps the session that made it.
+ * A session ends after its time without a request, and after its time since the login whatever its requests: the tests
+ * move the time of the sessions instead of waiting.
  */
 @QuarkusTest
 public class UserSessionsTest {
@@ -56,6 +64,9 @@ public class UserSessionsTest {
     @Inject
     UserSessions userSessions;
 
+    @Inject
+    JHipsterProperties jHipsterProperties;
+
     @BeforeEach
     public void initTest() {
         SessionTestUtil.withoutDefaultCsrf();
@@ -64,7 +75,13 @@ public class UserSessionsTest {
 
     @AfterEach
     public void cleanUpTest() {
+        userSessions.setClock(Clock.systemUTC());
         TestUtil.deleteCreated();
+    }
+
+    /** Moves the time of the sessions to an instant. */
+    private void at(Instant instant) {
+        userSessions.setClock(Clock.fixed(instant, ZoneOffset.UTC));
     }
 
     private static boolean isOpen(String session) {
@@ -169,6 +186,59 @@ public class UserSessionsTest {
         update(user -> user.put("activated", false));
 
         assertThat(isOpen(session)).isFalse();
+    }
+
+    @Test
+    public void aSessionWithoutARequestEndsAfterItsTimeout() {
+        Instant start = Instant.now();
+        at(start);
+        String session = SessionTestUtil.session(LOGIN);
+        Duration timeout = jHipsterProperties.security().session().timeout();
+
+        at(start.plus(timeout).minusSeconds(1));
+        assertThat(isOpen(session)).isTrue();
+        at(start.plus(timeout).minusSeconds(1).plus(timeout).plusSeconds(1));
+        assertThat(isOpen(session)).isFalse();
+    }
+
+    @Test
+    public void aSessionEndsAtItsAbsoluteTimeoutWhateverItsRequests() {
+        Instant start = Instant.now();
+        at(start);
+        String session = SessionTestUtil.session(LOGIN);
+        Duration absoluteTimeout = jHipsterProperties.security().session().absoluteTimeout();
+        Duration step = jHipsterProperties.security().session().timeout().dividedBy(2);
+        assertThat(absoluteTimeout).isGreaterThan(step);
+
+        // A request every half of the timeout without a request, until the absolute timeout
+        Instant now = start;
+        while (now.plus(step).isBefore(start.plus(absoluteTimeout))) {
+            now = now.plus(step);
+            at(now);
+            assertThat(isOpen(session)).as("after %s", Duration.between(start, now)).isTrue();
+        }
+        at(start.plus(absoluteTimeout));
+
+        assertThat(isOpen(session)).isFalse();
+        assertThat(userSessions.countOf(LOGIN)).isZero();
+    }
+
+    @Test
+    public void aRememberMeLoginOpensANewSessionAfterTheAbsoluteTimeout() {
+        Instant start = Instant.now();
+        at(start);
+        String rememberMe = cookieValue(login(LOGIN, PASSWORD, true), REMEMBER_ME);
+        Response first = withCsrf().cookie(REMEMBER_ME, rememberMe).get("/api/account");
+        String session = cookieValue(first, SESSION);
+        String rotated = cookieValue(first, REMEMBER_ME);
+
+        at(start.plus(jHipsterProperties.security().session().absoluteTimeout()));
+
+        assertThat(isOpen(session)).isFalse();
+        Response again = withCsrf().cookie(SESSION, session).cookie(REMEMBER_ME, rotated).get("/api/account");
+        assertThat(again.statusCode()).isEqualTo(200);
+        assertThat(cookieValue(again, SESSION)).isNotEqualTo(session);
+        assertThat(isOpen(cookieValue(again, SESSION))).isTrue();
     }
 
     @Test

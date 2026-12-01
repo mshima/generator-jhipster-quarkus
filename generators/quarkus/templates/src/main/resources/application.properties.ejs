@@ -121,14 +121,16 @@ quarkus.http.auth.basic=false
 <%_ } else if (authenticationTypeSession) { _%>
 # The login of a form opens a session the server keeps (security/UserSessions): the cookie JSESSIONID holds only its
 # identifier, HttpOnly, and Secure when the request reached the application by HTTPS (on its own connection, or through
-# a proxy declared below). A session ends after jhipster.security.session.timeout without a request, at the logout, and
-# when the password, the activation, the login or the authorities of its user change. The sessions are kept in memory,
-# by one instance: instances sharing the users must share them too. Each change carries the CSRF token, the cookie
-# XSRF-TOKEN echoed in the header X-XSRF-TOKEN. The remember-me logins are kept in the database, hashed with the key
-# jhipster.security.remember-me.key (in application-secret-samples.properties in development): the application does
-# not start without it.
+# a proxy declared below). A session ends after jhipster.security.session.timeout without a request, after
+# jhipster.security.session.absolute-timeout since its login whatever its requests (a remember-me login then opens a new
+# one), at the logout, and when the password, the activation, the login or the authorities of its user change. The
+# sessions are kept in memory, by one instance: instances sharing the users must share them too. Each change carries
+# the CSRF token, the cookie XSRF-TOKEN echoed in the header X-XSRF-TOKEN. The remember-me logins are kept in the
+# database, hashed with the key jhipster.security.remember-me.key (in application-secret-samples.properties in
+# development): the application does not start without it.
 quarkus.http.auth.basic=false
 jhipster.security.session.timeout=PT30M
+jhipster.security.session.absolute-timeout=PT8H
 jhipster.mail.base-url=http://127.0.0.1:<%= serverPort %>
 
 <%_ } _%>

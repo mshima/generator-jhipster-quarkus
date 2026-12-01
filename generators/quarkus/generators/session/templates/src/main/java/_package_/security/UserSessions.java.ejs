@@ -25,6 +25,7 @@ import io.quarkus.security.identity.CurrentIdentityAssociation;
 import io.quarkus.security.identity.SecurityIdentity;
 import jakarta.enterprise.context.ApplicationScoped;
 import java.security.SecureRandom;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
@@ -36,8 +37,9 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The sessions of the server, by their identifier and by the login of their user. A session keeps the user and the
- * authorities it started with; it ends after a time without a request, at the logout, at a new login of its browser,
- * and when the user's password, activation, login or authorities change.
+ * authorities it started with; it ends after a time without a request ({@code jhipster.security.session.timeout}),
+ * after a time since its login whatever its requests ({@code jhipster.security.session.absolute-timeout}), at the
+ * logout, at a new login of its browser, and when the user's password, activation, login or authorities change.
  * <p>
  * The sessions are kept in memory, by one instance of the application: instances sharing the users must share them
  * too.
@@ -59,23 +61,31 @@ public class UserSessions {
 
     private final Duration timeout;
 
+    private final Duration absoluteTimeout;
+
+    /** The time of the sessions: the tests move it. */
+    private volatile Clock clock = Clock.systemUTC();
+
     public UserSessions(JHipsterProperties jHipsterProperties) {
         this.timeout = jHipsterProperties.security().session().timeout();
+        this.absoluteTimeout = jHipsterProperties.security().session().absoluteTimeout();
     }
 
-    /** A session: its user, the authorities it started with, and its last request. */
+    /** A session: its user, the authorities it started with, its start and its last request. */
     public static final class UserSession {
 
         private final String id;
         private final String login;
         private final Set<String> authorities;
+        private final Instant created;
         private volatile Instant lastAccess;
 
-        UserSession(String id, String login, Set<String> authorities) {
+        UserSession(String id, String login, Set<String> authorities, Instant now) {
             this.id = id;
             this.login = login;
             this.authorities = Set.copyOf(authorities);
-            this.lastAccess = Instant.now();
+            this.created = now;
+            this.lastAccess = now;
         }
 
         public String id() {
@@ -103,7 +113,7 @@ public class UserSessions {
         String id = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         String key = key(login);
         synchronized (sessionsByLogin) {
-            sessions.put(id, new UserSession(id, login, authorities));
+            sessions.put(id, new UserSession(id, login, authorities, clock.instant()));
             sessionsByLogin.computeIfAbsent(key, ignored -> ConcurrentHashMap.newKeySet()).add(id);
         }
         return id;
@@ -119,7 +129,7 @@ public class UserSessions {
         if (session == null) {
             return Optional.empty();
         }
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         if (isExpired(session, now)) {
             end(id);
             return Optional.empty();
@@ -170,7 +180,7 @@ public class UserSessions {
 
     /** The number of open sessions of a user. */
     public int countOf(String login) {
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         Set<String> ids = sessionsByLogin.getOrDefault(key(login), Set.of());
         return (int) ids
             .stream()
@@ -193,12 +203,18 @@ public class UserSessions {
         }
     }
 
+    /** Uses another time for the sessions: for the tests, which move it instead of waiting. */
+    public void setClock(Clock clock) {
+        this.clock = clock;
+    }
+
+    /** Whether a session is past its time without a request, or past its time since its login. */
     private boolean isExpired(UserSession session, Instant now) {
-        return session.lastAccess.plus(timeout).isBefore(now);
+        return session.lastAccess.plus(timeout).isBefore(now) || !session.created.plus(absoluteTimeout).isAfter(now);
     }
 
     private void removeExpired() {
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         sessions
             .values()
             .stream()
