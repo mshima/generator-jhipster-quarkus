@@ -37,8 +37,8 @@ public final class ErrorConstants {
     public static final String VALIDATION_DETAIL = "Validation error on the server.";
     /** The detail of an error the application did not expect, which never tells its cause in production. */
     public static final String UNEXPECTED_DETAIL = "Unexpected runtime exception";
-    /** The detail of a database error in production. */
-    public static final String DATA_ACCESS_DETAIL = "Failure during data access";
+    /** The detail of a value the database refuses (a unique value, a reference, a size), in production. */
+    public static final String DATA_INTEGRITY_DETAIL = "Data integrity violation";
     /** The detail of a body that cannot be read. */
     public static final String UNREADABLE_DETAIL = "Failed to read request";
 

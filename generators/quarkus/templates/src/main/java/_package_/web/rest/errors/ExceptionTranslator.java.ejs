@@ -278,7 +278,7 @@ public class ExceptionTranslator {
 
     private Response dataIntegrityViolation(Throwable cause, UriInfo uriInfo) {
         LOG.debug("Data integrity violation on {}", uriInfo.getPath(), cause);
-        String detail = isProduction() || cause.getMessage() == null ? ErrorConstants.DATA_ACCESS_DETAIL : cause.getMessage();
+        String detail = isProduction() || cause.getMessage() == null ? ErrorConstants.DATA_INTEGRITY_DETAIL : cause.getMessage();
         return Problem.of(400).message(ErrorConstants.ERR_DATA_INTEGRITY_VIOLATION).detail(detail).path(path(uriInfo)).toResponse();
     }
 
