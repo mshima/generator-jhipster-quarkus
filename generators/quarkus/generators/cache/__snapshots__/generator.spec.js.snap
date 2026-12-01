@@ -1,0 +1,27 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`SubGenerator quarkus:cache of quarkus JHipster blueprint > run > should succeed 1`] = `
+{
+  ".yo-rc.json": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/cache/CacheErrorException.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/cache/redis/RedisCache.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/cache/redis/UserRedisCache.java": {
+    "stateCleared": "modified",
+  },
+  "src/test/java/com/mycompany/myapp/cache/redis/Foo.java": {
+    "stateCleared": "modified",
+  },
+  "src/test/java/com/mycompany/myapp/cache/redis/FooRedisCache.java": {
+    "stateCleared": "modified",
+  },
+  "src/test/java/com/mycompany/myapp/cache/redis/RedisCacheTest.java": {
+    "stateCleared": "modified",
+  },
+}
+`;

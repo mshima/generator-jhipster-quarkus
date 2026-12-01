@@ -32,7 +32,6 @@
                     "initializing",
                     "prompting",
                     "loading",
-                    "preparing",
                     "writing",
                     "writingEntities",
                     "postWriting",
@@ -52,6 +51,42 @@
                 "command": false,
                 "priorities": ["loading"],
                 "sbs": true,
+                "written": true
+            },
+            "quarkus:cache": {
+                "command": false,
+                "priorities": ["writing"],
+                "sbs": null,
+                "written": true
+            },
+            "quarkus:data-mongodb": {
+                "command": false,
+                "priorities": ["writing"],
+                "sbs": null,
+                "written": true
+            },
+            "quarkus:data-relational": {
+                "command": false,
+                "priorities": ["composing", "preparing", "writing", "postWriting", "postWritingEntities"],
+                "sbs": null,
+                "written": true
+            },
+            "quarkus:jwt": {
+                "command": false,
+                "priorities": ["writing"],
+                "sbs": null,
+                "written": true
+            },
+            "quarkus:oauth2": {
+                "command": false,
+                "priorities": ["writing"],
+                "sbs": null,
+                "written": true
+            },
+            "quarkus:user-management": {
+                "command": false,
+                "priorities": ["writing"],
+                "sbs": null,
                 "written": true
             },
             "react": {
@@ -104,7 +139,21 @@
         "prettierTabWidth": 4,
         "sampleWritten": true,
         "skipCommitHook": true,
-        "subGenerators": ["angular", "quarkus:base-dependencies", "quarkus:bootstrap", "cypress", "docker", "react", "server"]
+        "subGenerators": [
+            "angular",
+            "quarkus:base-dependencies",
+            "quarkus:bootstrap",
+            "quarkus:cache",
+            "quarkus:data-mongodb",
+            "quarkus:data-relational",
+            "quarkus:jwt",
+            "quarkus:oauth2",
+            "quarkus:user-management",
+            "cypress",
+            "docker",
+            "react",
+            "server"
+        ]
     },
     "generator-jhipster-blueprint": {
         "promptValues": {

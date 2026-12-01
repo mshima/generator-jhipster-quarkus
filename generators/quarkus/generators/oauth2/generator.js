@@ -1,0 +1,66 @@
+/**
+ * Copyright 2020-2026 the original author or authors from the JHipster project.
+ *
+ * This file is part of the JHipster project, see https://www.jhipster.tech/
+ * for more information.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import BaseApplicationGenerator from 'generator-jhipster/generators/base-application';
+import { javaMainPackageTemplatesBlock, javaTestPackageTemplatesBlock } from 'generator-jhipster/generators/java/support';
+
+/**
+ * The OAuth 2.0 / OIDC authentication of a Quarkus application: the account and logout endpoints, and the OIDC servers
+ * of the tests.
+ */
+export default class extends BaseApplicationGenerator {
+    async beforeQueue() {
+        await this.dependsOnJHipster('jhipster-quarkus:quarkus:bootstrap');
+    }
+
+    get [BaseApplicationGenerator.WRITING]() {
+        return this.asWritingTaskGroup({
+            async writeFiles({ application }) {
+                await this.writeFiles({
+                    blocks: [
+                        javaMainPackageTemplatesBlock({
+                            condition: ctx => ctx.authenticationTypeOauth2 && ctx.generateAuthenticationApi,
+                            templates: [
+                                'web/rest/vm/UserVM.java',
+                                'web/rest/AuthInfoResource.java',
+                                'web/rest/LogoutResource.java',
+                                'web/rest/UserOauth2Controller.java',
+                            ],
+                        }),
+                        javaTestPackageTemplatesBlock({
+                            condition: ctx => ctx.authenticationTypeOauth2,
+                            templates: ['infrastructure/MockOidcServerTestResource.java'],
+                        }),
+                        javaTestPackageTemplatesBlock({
+                            condition: ctx => ctx.authenticationTypeOauth2 && ctx.generateAuthenticationApi,
+                            templates: [
+                                'web/rest/AccountResourceTest_oauth2.java',
+                                'web/rest/AccountResourceIT_oauth2.java',
+                                'web/rest/LogoutResourceTest.java',
+                                'infrastructure/KeycloakServerResource.java',
+                                'infrastructure/InjectKeycloakServer.java',
+                                'utility/IntegrationTestBase_oauth2.java',
+                            ],
+                        }),
+                    ],
+                    context: application,
+                });
+            },
+        });
+    }
+}

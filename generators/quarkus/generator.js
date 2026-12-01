@@ -2,10 +2,9 @@ import os from 'os';
 
 import chalk from 'chalk';
 import BaseApplicationGenerator from 'generator-jhipster/generators/base-application';
-import { createNeedleCallback } from 'generator-jhipster/generators/base-core/support';
 import { javaTestPackageTemplatesBlock } from 'generator-jhipster/generators/java/support';
 
-import { CACHE_EXPIRE_AFTER_WRITE, CACHE_MAXIMUM_SIZE, DEFAULT_DATA_ACCESS } from '../constants.js';
+import { DEFAULT_DATA_ACCESS } from '../constants.js';
 
 import { entityQuarkusFiles } from './entity-files.js';
 import { serverFiles } from './files.js';
@@ -36,7 +35,7 @@ export default class extends BaseApplicationGenerator {
     get [BaseApplicationGenerator.COMPOSING]() {
         return this.asComposingTaskGroup({
             async composingTemplateTask() {
-                const { clientFramework, skipClient } = this.jhipsterConfigWithDefaults;
+                const { authenticationType, cacheProvider, clientFramework, databaseType, skipClient } = this.jhipsterConfigWithDefaults;
                 await this.composeWithJHipster('jhipster-quarkus:quarkus:base-dependencies');
                 await this.composeWithJHipster('jhipster:java-simple-application:code-quality');
                 if (!skipClient && clientFramework !== 'no') {
@@ -49,29 +48,20 @@ export default class extends BaseApplicationGenerator {
                 const languagesGenerator = await this.composeWithJHipster('languages');
                 languagesGenerator.writeJavaLanguageFiles = true;
 
-                if (this.jhipsterConfigWithDefaults.databaseType === 'sql') {
-                    const liquibaseGenerator = await this.composeWithJHipster('liquibase');
-                    liquibaseGenerator.injectLogs = false;
-                    liquibaseGenerator.injectBuildTool = false;
+                await this.composeWithJHipster('jhipster-quarkus:quarkus:user-management');
+                if (authenticationType === 'jwt') {
+                    await this.composeWithJHipster('jhipster-quarkus:quarkus:jwt');
+                } else if (authenticationType === 'oauth2') {
+                    await this.composeWithJHipster('jhipster-quarkus:quarkus:oauth2');
                 }
-            },
-        });
-    }
-
-    get [BaseApplicationGenerator.PREPARING]() {
-        return this.asPreparingTaskGroup({
-            async preparingTemplateTask({ source, application }) {
-                source.addEntryToCache = ({ entry }) => {
-                    this.editFile(
-                        `${application.srcMainResources}application.properties`,
-                        createNeedleCallback({
-                            contentToAdd:
-                                `quarkus.hibernate-orm.cache."${entry}".expiration.max-idle=${CACHE_EXPIRE_AFTER_WRITE}\n` +
-                                `quarkus.hibernate-orm.cache."${entry}".memory.object-count=${CACHE_MAXIMUM_SIZE}`,
-                            needle: 'quarkus-hibernate-cache-add-entry',
-                        }),
-                    );
-                };
+                if (databaseType === 'sql') {
+                    await this.composeWithJHipster('jhipster-quarkus:quarkus:data-relational');
+                } else if (databaseType === 'mongodb') {
+                    await this.composeWithJHipster('jhipster-quarkus:quarkus:data-mongodb');
+                }
+                if (cacheProvider !== 'no') {
+                    await this.composeWithJHipster('jhipster-quarkus:quarkus:cache');
+                }
             },
         });
     }
@@ -162,15 +152,6 @@ export default class extends BaseApplicationGenerator {
 
     get [BaseApplicationGenerator.POST_WRITING]() {
         return this.asPostWritingTaskGroup({
-            addMysqlSleep({ application }) {
-                if (application.prodDatabaseTypeMysql) {
-                    this.editFile(`${application.dockerServicesDir}mysql.yml`, content =>
-                        content
-                            .replace(/test: [^\n]*/, "test: ['CMD-SHELL', 'mysql -e \"SHOW DATABASES;\" && sleep 5']")
-                            .replace('timeout: 5s', 'timeout: 10s'),
-                    );
-                }
-            },
             updatePackageJsonScripts({ application }) {
                 this.packageJson.merge({
                     scripts: {
@@ -225,16 +206,6 @@ export default class extends BaseApplicationGenerator {
                         `${application.srcTestJava}/${application.packageFolder}/domain/${entity.persistClass}Test.java`,
                         content => content.replaceAll('test.util.TestUtil', 'TestUtil').replaceAll('web.rest.TestUtil', 'TestUtil'),
                     );
-                }
-            },
-            updateCacheConfiguration({ source, entities, application }) {
-                if (!application.enableHibernateCache) return;
-                for (const entity of entities.filter(entity => !entity.builtIn && !entity.skipServer)) {
-                    const entityCache = `${application.packageName}.domain.${entity.persistClass}`;
-                    source.addEntryToCache({ entry: entityCache });
-                    for (const relationship of entity.relationships.filter(rel => rel.collection)) {
-                        source.addEntryToCache({ entry: `${entityCache}.${relationship.relationshipFieldNamePlural}` });
-                    }
                 }
             },
         });

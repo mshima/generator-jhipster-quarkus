@@ -49,36 +49,10 @@ export const serverFiles = {
         javaMainResourceTemplatesBlock({
             templates: ['application.properties'],
         }),
-        javaMainResourceTemplatesBlock({
-            condition: generator => generator.authenticationTypeJwt,
-            templates: [
-                { file: 'jwt/privateKey.pem', transform: false },
-                { file: 'META-INF/resources/publicKey.pem', transform: false },
-                'resources-config.json',
-            ],
-        }),
     ],
     serverTestSupport: [
         javaTestPackageTemplatesBlock({
             templates: ['ArchTest.java', 'TestUtil.java'],
-        }),
-    ],
-    serverJavaCache: [
-        javaMainPackageTemplatesBlock({
-            condition: generator => !['no', 'caffeine'].includes(generator.cacheProvider),
-            templates: ['cache/CacheErrorException.java'],
-        }),
-        javaMainPackageTemplatesBlock({
-            condition: generator => generator.cacheProvider === 'redis',
-            templates: ['cache/redis/RedisCache.java'],
-        }),
-        javaMainPackageTemplatesBlock({
-            condition: generator => generator.cacheProvider === 'redis' && generator.authenticationTypeJwt,
-            templates: ['cache/redis/UserRedisCache.java'],
-        }),
-        javaTestPackageTemplatesBlock({
-            condition: generator => generator.cacheProvider === 'redis',
-            templates: ['cache/redis/Foo.java', 'cache/redis/FooRedisCache.java', 'cache/redis/RedisCacheTest.java'],
         }),
     ],
     serverJavaConfig: [
@@ -94,113 +68,19 @@ export const serverFiles = {
             templates: ['config/mock/JHipsterPropertiesMock.java', 'config/LocalDateProviderTest.java'],
         }),
     ],
-    databaseConfig: [
-        javaMainPackageTemplatesBlock({
-            condition: generator => generator.databaseTypeSql,
-            templates: [
-                'config/hibernate/JHipsterCompatibleImplicitNamingStrategy.java',
-                'config/hibernate/JHipsterCompatiblePhysicalNamingStrategy.java',
-            ],
-        }),
-        javaMainPackageTemplatesBlock({
-            condition: ctx => ctx.databaseTypeMongodb,
-            templates: ['service/IdGenerator.java', 'service/StringIdGenerator.java'],
-        }),
-        javaMainPackageTemplatesBlock({
-            condition: ctx => ctx.databaseTypeMongodb && (ctx.generateUserManagement || ctx.authenticationTypeOauth2),
-            templates: [
-                'config/dbmigrations/InitialSetupMigration.java',
-                'config/dbmigrations/ChangeUnitsList.java',
-                'config/MongockConfiguration.java',
-            ],
-        }),
-        javaMainResourceTemplatesBlock({
-            condition: ctx => ctx.databaseTypeMongodb,
-            templates: ['reflect-config-mongo.json'],
-        }),
-    ],
-    userEntity: [
-        javaMainPackageTemplatesBlock({
-            condition: generator => generator.generateBuiltInUserEntity,
-            templates: [
-                'domain/User.java',
-                'service/mapper/UserMapper.java',
-                'service/dto/UserDTO.java',
-                'service/UserService.java',
-                'web/rest/UserResource.java',
-            ],
-        }),
-        javaTestPackageTemplatesBlock({
-            condition: generator => generator.generateBuiltInUserEntity,
-            templates: [
-                'domain/UserTest.java',
-                'web/rest/UserResourceTest.java',
-                'service/mapper/UserMapperTest.java',
-                'domain/UserTest.java',
-            ],
-        }),
-    ],
-    authorityEntity: [
-        javaMainPackageTemplatesBlock({
-            condition: generator => generator.generateBuiltInAuthorityEntity,
-            templates: ['domain/Authority.java', 'web/rest/AuthorityResource.java'],
-        }),
-        javaTestPackageTemplatesBlock({
-            condition: generator => generator.generateBuiltInAuthorityEntity,
-            templates: ['domain/AuthorityTest.java', 'web/rest/AuthorityResourceTest.java'],
-        }),
-    ],
-    userManagement: [
-        javaMainPackageTemplatesBlock({
-            condition: ctx => ctx.generateUserManagement,
-            templates: [
-                'service/dto/PasswordChangeDTO.java',
-                'service/dto/ManagementInfoDTO.java',
-                'service/AuthenticationService.java',
-                'service/EmailAlreadyUsedException.java',
-                'service/InvalidPasswordException.java',
-                'service/MailService.java',
-                'service/ManagementInfoService.java',
-                'service/UsernameAlreadyUsedException.java',
-                'security/BCryptPasswordHasher.java',
-                'security/UsernameNotFoundException.java',
-                'security/UserNotActivatedException.java',
-                'security/RandomUtil.java',
-                'web/rest/vm/KeyAndPasswordVM.java',
-                'web/rest/vm/LoginVM.java',
-                'web/rest/vm/ManagedUserVM.java',
-                'web/rest/errors/EmailAlreadyUsedException.java',
-                'web/rest/errors/EmailNotFoundException.java',
-                'web/rest/errors/LoginAlreadyUsedException.java',
-                'web/rest/errors/InvalidPasswordWebException.java',
-            ],
-        }),
-        javaMainPackageTemplatesBlock({
-            condition: ctx => ctx.authenticationTypeJwt && ctx.generateUserManagement,
-            templates: ['security/RandomUtil.java'],
-        }),
-        javaTestPackageTemplatesBlock({
-            condition: ctx => ctx.generateUserManagement,
-            templates: ['service/MailServiceTest.java'],
-        }),
-        javaMainResourceTemplatesBlock({
-            condition: ctx => ctx.generateUserManagement,
-            templates: [
-                'templates/mail/activationEmail.html',
-                'templates/mail/creationEmail.html',
-                'templates/mail/passwordResetEmail.html',
-            ],
-        }),
-    ],
     security: [
         javaMainPackageTemplatesBlock({
             templates: ['security/AuthoritiesConstants.java'],
         }),
     ],
-    serverJavaService: [
+    management: [
         javaMainPackageTemplatesBlock({
             condition: ctx => ctx.generateAuthenticationApi,
-            templates: ['service/dto/ManagementInfoDTO.java', 'service/ManagementInfoService.java'],
+            templates: ['service/dto/ManagementInfoDTO.java', 'service/ManagementInfoService.java', 'web/rest/ManagementInfoResource.java'],
+        }),
+        javaTestPackageTemplatesBlock({
+            condition: ctx => ctx.generateAuthenticationApi,
+            templates: ['web/rest/ManagementInfoResourceTest.java'],
         }),
     ],
     serverJavaWebRestError: [
@@ -210,72 +90,6 @@ export const serverFiles = {
                 'web/rest/errors/ErrorConstants.java',
                 'web/rest/errors/ConstraintViolationExceptionMapper.java',
                 'web/rest/errors/FieldErrorVM.java',
-            ],
-        }),
-    ],
-    authenticationApi: [
-        javaMainPackageTemplatesBlock({
-            condition: ctx => ctx.generateAuthenticationApi,
-            templates: ['web/rest/AccountResource.java'],
-        }),
-        javaMainPackageTemplatesBlock({
-            condition: generator => generator.generateAuthenticationApi,
-            templates: ['web/rest/ManagementInfoResource.java'],
-        }),
-        javaTestPackageTemplatesBlock({
-            condition: generator => generator.generateAuthenticationApi,
-            templates: ['web/rest/ManagementInfoResourceTest.java'],
-        }),
-    ],
-    jwt: [
-        javaMainPackageTemplatesBlock({
-            condition: ctx => ctx.authenticationTypeJwt,
-            templates: ['security/jwt/TokenProvider.java'],
-        }),
-        javaMainPackageTemplatesBlock({
-            condition: ctx => ctx.authenticationTypeJwt && ctx.generateUserManagement,
-            templates: ['web/rest/UserJWTController.java'],
-        }),
-        javaTestPackageTemplatesBlock({
-            condition: ctx => ctx.authenticationTypeJwt && !ctx.generateUserManagement,
-            templates: ['TestTokenProvider.java'],
-        }),
-        javaTestPackageTemplatesBlock({
-            condition: ctx => ctx.authenticationTypeJwt && ctx.generateUserManagement,
-            templates: [
-                'web/rest/AccountResourceTest_jwt.java',
-                'builder/UserBuilder.java',
-                'infrastructure/EmailServerResource.java',
-                'infrastructure/InjectMailServer.java',
-                'utility/IntegrationTestBase.java',
-                'web/rest/AccountResourceIT.java',
-                'web/rest/UserJWTControllerTest.java',
-            ],
-        }),
-    ],
-    oauth2: [
-        javaMainPackageTemplatesBlock({
-            condition: ctx => ctx.authenticationTypeOauth2 && ctx.generateAuthenticationApi,
-            templates: [
-                'web/rest/vm/UserVM.java',
-                'web/rest/AuthInfoResource.java',
-                'web/rest/LogoutResource.java',
-                'web/rest/UserOauth2Controller.java',
-            ],
-        }),
-        javaTestPackageTemplatesBlock({
-            condition: ctx => ctx.authenticationTypeOauth2,
-            templates: ['infrastructure/MockOidcServerTestResource.java'],
-        }),
-        javaTestPackageTemplatesBlock({
-            condition: ctx => ctx.authenticationTypeOauth2 && ctx.generateAuthenticationApi,
-            templates: [
-                'web/rest/AccountResourceTest_oauth2.java',
-                'web/rest/AccountResourceIT_oauth2.java',
-                'web/rest/LogoutResourceTest.java',
-                'infrastructure/KeycloakServerResource.java',
-                'infrastructure/InjectKeycloakServer.java',
-                'utility/IntegrationTestBase_oauth2.java',
             ],
         }),
     ],
