@@ -112,6 +112,7 @@ export default class extends BaseApplicationGenerator {
     get [BaseApplicationGenerator.POST_WRITING]() {
         return this.asPostWritingTaskGroup({
             updatePackageJsonScripts({ application }) {
+                const { nodePackageManager, skipClient } = application;
                 this.packageJson.merge({
                     scripts: {
                         'ci:backend:test': 'npm run backend:info && npm run backend:doc:test && npm run backend:unit:test',
@@ -120,6 +121,8 @@ export default class extends BaseApplicationGenerator {
                 if (application.buildToolGradle) {
                     this.packageJson.merge({
                         scripts: {
+                            // The tests run in JVMs of their own, which the system properties of Gradle do not reach
+                            'backend:unit:test': `./gradlew test integrationTest${skipClient ? '' : ' -x webapp -x webapp_test'}`,
                             'ci:native:prod':
                                 './gradlew build -Dquarkus.native.enabled=true -Dquarkus.package.jar.enabled=false -x webapp -x test',
                             'ci:e2e:dev': 'concurrently -k -s first "./gradlew" "npm run e2e:headless"',
@@ -132,8 +135,13 @@ export default class extends BaseApplicationGenerator {
                         },
                     });
                 } else {
+                    const excludeWebapp = skipClient ? '' : ` -Dskip.installnode${nodePackageManager} -Dskip.${nodePackageManager}`;
                     this.packageJson.merge({
                         scripts: {
+                            // The development mode, listening for a debugger on the port 8000 of every interface
+                            'backend:debug': './mvnw -Ddebug=8000 -DdebugHost=0.0.0.0',
+                            // The logs of the tests off, as the JHipster reference application does
+                            'backend:unit:test': `./mvnw -ntp${excludeWebapp} verify --batch-mode -Dquarkus.log.level=OFF`,
                             'ci:native:prod': './mvnw verify -Pnative,-webapp',
                             'ci:e2e:dev': 'concurrently -k -s first "./mvnw" "npm run e2e:headless"',
                             'ci:e2e:server:start':
