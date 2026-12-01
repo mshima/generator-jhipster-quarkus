@@ -41,8 +41,8 @@ public abstract class RedisCache<T> {
     @Inject
     RedisClient redis;
 
-    @Inject
-    ObjectMapper objectMapper;
+    // Jackson 2, not a bean of the application: the application serializes with JSON-B.
+    final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
 
     final Class<T> type;
     /**

@@ -34,7 +34,7 @@
         <skipITs>true</skipITs>
 
         <maven.version>3.9.4</maven.version>
-        <java.version>17</java.version>
+        <java.version>21</java.version>
         <node.version>v<%= nodeVersion %></node.version>
         <npm.version><%= nodeDependencies.npm %></npm.version>
 
@@ -222,12 +222,12 @@ _%>
         </dependency>
         <dependency>
             <groupId>io.quarkus</groupId>
-            <artifactId>quarkus-junit5</artifactId>
+            <artifactId>quarkus-junit</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>io.quarkus</groupId>
-            <artifactId>quarkus-junit5-mockito</artifactId>
+            <artifactId>quarkus-junit-mockito</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>
@@ -381,9 +381,9 @@ _%>
                             </requireMavenVersion>
                             <requireJavaVersion>
                                 <message>You are running an incompatible version of Java. JHipster Quarkus supports JDK
-                                    17 to 21.
+                                    21 or newer.
                                 </message>
-                                <version>[17,22)</version>
+                                <version>[21,)</version>
                             </requireJavaVersion>
                         </rules>
                     </configuration>

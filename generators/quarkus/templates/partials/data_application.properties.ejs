@@ -78,9 +78,8 @@ quarkus.datasource.db-kind=postgresql
 <%_ } _%>
 quarkus.datasource.jdbc.max-size=8
 quarkus.datasource.jdbc.min-size=2
-quarkus.hibernate-orm.database.generation=none
+quarkus.hibernate-orm.schema-management.strategy=none
 quarkus.hibernate-orm.log.sql=false
-quarkus.hibernate-orm.sql-load-script=no-file
 quarkus.hibernate-orm.implicit-naming-strategy=<%=packageName%>.config.hibernate.JHipsterCompatibleImplicitNamingStrategy
 quarkus.hibernate-orm.physical-naming-strategy=<%=packageName%>.config.hibernate.JHipsterCompatiblePhysicalNamingStrategy
 quarkus.hibernate-orm.second-level-caching-enabled=<%= enableHibernateCache %>

@@ -228,6 +228,7 @@ export default class extends BaseApplicationGenerator {
                             `${application.srcTestJava}/${application.packageFolder}/service/dto/${entity.dtoClass}Test.java`,
                             content =>
                                 content
+                                    .replaceAll('test.util.TestUtil', 'TestUtil')
                                     .replaceAll('web.rest.TestUtil', 'TestUtil')
                                     .replaceAll('getId()', 'id')
                                     .replaceAll(/setId\((.+)\)/g, 'id = $1'),
@@ -239,7 +240,7 @@ export default class extends BaseApplicationGenerator {
                     }
                     this.editFile(
                         `${application.srcTestJava}/${application.packageFolder}/domain/${entity.persistClass}Test.java`,
-                        content => content.replaceAll('web.rest.TestUtil', 'TestUtil'),
+                        content => content.replaceAll('test.util.TestUtil', 'TestUtil').replaceAll('web.rest.TestUtil', 'TestUtil'),
                     );
                 }
             },
