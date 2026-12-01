@@ -26,6 +26,8 @@ quarkus.datasource.db-kind=sqlserver
 quarkus.datasource.db-kind=mysql
 <%_ } else if (prodDatabaseType === 'postgresql') { _%>
 quarkus.datasource.db-kind=postgresql
+<%_ } else if (prodDatabaseType === 'oracle') { _%>
+quarkus.datasource.db-kind=oracle
 <%_ } _%>
 %prod.quarkus.datasource.jdbc.url=<%- prodJdbcUrl %>
 

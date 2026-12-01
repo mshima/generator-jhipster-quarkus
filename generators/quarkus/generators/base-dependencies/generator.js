@@ -7,6 +7,7 @@ const QUARKUS_PLATFORM_ARTIFACT_ID = 'quarkus-bom';
 const JDBC_DRIVERS = {
     mariadb: 'quarkus-jdbc-mariadb',
     mssql: 'quarkus-jdbc-mssql',
+    oracle: 'quarkus-jdbc-oracle',
     mysql: 'quarkus-jdbc-mysql',
     postgresql: 'quarkus-jdbc-postgresql',
 };
