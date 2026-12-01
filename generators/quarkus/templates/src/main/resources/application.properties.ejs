@@ -19,6 +19,9 @@
 # The name of the application in the alert headers (X-<name>-alert, -error and -params) the clients read
 application.name=<%= !skipClient && locals.frontendAppName ? frontendAppName : camelizedBaseName %>
 
+# The port of the application, and of its management endpoints
+quarkus.http.port=<%= serverPort %>
+
 # The profile secret-samples (application-secret-samples.properties) holds the sample secrets: development and the tests
 # run with it, production never does. To try the production build with them: npm run try-it
 %dev.quarkus.config.profile.parent=secret-samples
@@ -106,7 +109,7 @@ smallrye.jwt.path.groups=auth
 jhipster.security.authentication.jwt.token-validity-in-seconds=86400
 jhipster.security.authentication.jwt.token-validity-in-seconds-for-remember-me=2592000
   <%_ if (generateUserManagement) { _%>
-jhipster.mail.base-url=http://127.0.0.1:8080
+jhipster.mail.base-url=http://127.0.0.1:<%= serverPort %>
   <%_ } _%>
   <%_ if (generateInMemoryUserCredentials) { _%>
 # The users of the authentication, without user management: in application-secret-samples.properties
@@ -126,7 +129,7 @@ quarkus.http.auth.basic=false
 # not start without it.
 quarkus.http.auth.basic=false
 jhipster.security.session.timeout=PT30M
-jhipster.mail.base-url=http://127.0.0.1:8080
+jhipster.mail.base-url=http://127.0.0.1:<%= serverPort %>
 
 <%_ } _%>
 # The access rules by path, checked before the routing, whether the route exists or not: the longest path decides,
