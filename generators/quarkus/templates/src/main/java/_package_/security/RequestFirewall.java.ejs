@@ -23,14 +23,16 @@ import io.quarkus.vertx.http.runtime.filters.Filters;
 import io.vertx.ext.web.RoutingContext;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Observes;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.List;
 import java.util.Locale;
 
 /**
  * Refuses, before the security and the routing, a request whose path is not in normal form, which the path rules
  * could read in a way and the routes in another: an encoded slash, percent, semicolon, backslash, period or NUL, a
- * {@code .} or {@code ..} segment, an empty segment, a semicolon, a backslash, an escape that is not one, or a control
- * character. The refusal is a {@code 400}, with or without authentication.
+ * {@code .} or {@code ..} segment, an empty segment, a semicolon, a backslash, an escape that is not one, a control
+ * character, or a URI that does not parse. The refusal is a {@code 400}, with or without authentication.
  */
 @ApplicationScoped
 public class RequestFirewall {
@@ -46,7 +48,7 @@ public class RequestFirewall {
 
     private void filter(RoutingContext context) {
         String path = context.request().path();
-        if (path == null || isRefused(path)) {
+        if (path == null || isRefused(path) || !isUri(context.request().uri())) {
             Problem.of(400).detail("The request was rejected because the URL was not normalized.").send(context);
             return;
         }
@@ -85,6 +87,16 @@ public class RequestFirewall {
             }
         }
         return false;
+    }
+
+    /** Whether the URI of a request parses: the HTTP server leaves the ones that do not to this firewall. */
+    static boolean isUri(String uri) {
+        try {
+            new URI(uri);
+            return true;
+        } catch (URISyntaxException e) {
+            return false;
+        }
     }
 
     private static boolean isHex(char character) {

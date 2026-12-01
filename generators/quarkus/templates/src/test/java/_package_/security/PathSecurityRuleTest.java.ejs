@@ -43,13 +43,17 @@ import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.core.MediaType;
+import java.io.OutputStream;
+import java.net.Socket;
 import java.net.URI;
 import java.net.URL;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -255,6 +259,26 @@ public class PathSecurityRuleTest {
                 assertThat(response.statusCode()).as(path).isEqualTo(400);
                 assertThat(response.body()).as(path).contains("\"message\":\"error.http.400\"");
             }
+        }
+    }
+
+    @Test
+    public void uriThatDoesNotParseIsABadRequest() throws Exception {
+        // Sent as written: an HTTP client refuses to send such a URI
+        for (String path : List.of("/api/path-security-test/%zz", "/api/path-security-test/a|b", "/%zz")) {
+            String response;
+            try (Socket socket = new Socket(base.getHost(), base.getPort())) {
+                OutputStream output = socket.getOutputStream();
+                output.write(
+                    ("GET " + path + " HTTP/1.1\r\nHost: " + base.getHost() + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII)
+                );
+                output.flush();
+                response = new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            }
+
+            assertThat(response).as(path).startsWith("HTTP/1.1 400");
+            assertThat(response.toLowerCase(Locale.ROOT)).as(path).contains("content-type: application/problem+json");
+            assertThat(response).as(path).contains("\"message\":\"error.http.400\"");
         }
     }
 

@@ -221,6 +221,8 @@ export default class extends BaseApplicationGenerator {
                     <systemPropertyVariables>
                         <java.util.logging.manager>org.jboss.logmanager.LogManager</java.util.logging.manager>
                         <maven.home>\${maven.home}</maven.home>
+                        <!-- The main class sets it when the application starts: the request firewall reads every URI -->
+                        <vertx.disableURIValidation>true</vertx.disableURIValidation>
                     </systemPropertyVariables>
                 </configuration>`,
                         },
