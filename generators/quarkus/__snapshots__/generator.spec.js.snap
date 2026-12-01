@@ -98,9 +98,6 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run > should succe
   "src/main/java/com/mycompany/myapp/GeneratedByJHipster.java": {
     "stateCleared": "modified",
   },
-  "src/main/java/com/mycompany/myapp/JhipsterApp.java": {
-    "stateCleared": "modified",
-  },
   "src/main/java/com/mycompany/myapp/config/ClientForwardFilter.java": {
     "stateCleared": "modified",
   },
@@ -625,9 +622,6 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with gateway-j
   "src/main/java/com/mycompany/myapp/GeneratedByJHipster.java": {
     "stateCleared": "modified",
   },
-  "src/main/java/com/mycompany/myapp/JhipsterApp.java": {
-    "stateCleared": "modified",
-  },
   "src/main/java/com/mycompany/myapp/config/ClientForwardFilter.java": {
     "stateCleared": "modified",
   },
@@ -1114,9 +1108,6 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with gateway-j
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/GeneratedByJHipster.java": {
-    "stateCleared": "modified",
-  },
-  "src/main/java/com/mycompany/myapp/JhipsterApp.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/config/ClientForwardFilter.java": {
@@ -1646,9 +1637,6 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with gateway-o
   "src/main/java/com/mycompany/myapp/GeneratedByJHipster.java": {
     "stateCleared": "modified",
   },
-  "src/main/java/com/mycompany/myapp/JhipsterApp.java": {
-    "stateCleared": "modified",
-  },
   "src/main/java/com/mycompany/myapp/config/ClientForwardFilter.java": {
     "stateCleared": "modified",
   },
@@ -2039,9 +2027,6 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with gateway-o
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/GeneratedByJHipster.java": {
-    "stateCleared": "modified",
-  },
-  "src/main/java/com/mycompany/myapp/JhipsterApp.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/config/ClientForwardFilter.java": {
@@ -2454,9 +2439,6 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with microserv
   "src/main/java/com/mycompany/myapp/GeneratedByJHipster.java": {
     "stateCleared": "modified",
   },
-  "src/main/java/com/mycompany/myapp/JhipsterApp.java": {
-    "stateCleared": "modified",
-  },
   "src/main/java/com/mycompany/myapp/config/ClientForwardFilter.java": {
     "stateCleared": "modified",
   },
@@ -2805,9 +2787,6 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with microserv
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/GeneratedByJHipster.java": {
-    "stateCleared": "modified",
-  },
-  "src/main/java/com/mycompany/myapp/JhipsterApp.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/config/ClientForwardFilter.java": {
@@ -3196,9 +3175,6 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with microserv
   "src/main/java/com/mycompany/myapp/GeneratedByJHipster.java": {
     "stateCleared": "modified",
   },
-  "src/main/java/com/mycompany/myapp/JhipsterApp.java": {
-    "stateCleared": "modified",
-  },
   "src/main/java/com/mycompany/myapp/config/ClientForwardFilter.java": {
     "stateCleared": "modified",
   },
@@ -3561,9 +3537,6 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with microserv
   "src/main/java/com/mycompany/myapp/GeneratedByJHipster.java": {
     "stateCleared": "modified",
   },
-  "src/main/java/com/mycompany/myapp/JhipsterApp.java": {
-    "stateCleared": "modified",
-  },
   "src/main/java/com/mycompany/myapp/config/ClientForwardFilter.java": {
     "stateCleared": "modified",
   },
@@ -3891,9 +3864,6 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with session >
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/GeneratedByJHipster.java": {
-    "stateCleared": "modified",
-  },
-  "src/main/java/com/mycompany/myapp/JhipsterApp.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/config/ClientForwardFilter.java": {
@@ -4394,9 +4364,6 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > with some entities
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/GeneratedByJHipster.java": {
-    "stateCleared": "modified",
-  },
-  "src/main/java/com/mycompany/myapp/JhipsterApp.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/config/ClientForwardFilter.java": {

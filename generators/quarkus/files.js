@@ -58,7 +58,6 @@ export const serverFiles = {
     serverJavaConfig: [
         javaMainPackageTemplatesBlock({
             templates: [
-                '_mainClass_.java',
                 'config/Constants.java',
                 'config/JHipsterProperties.java',
                 'config/JacksonConfiguration.java',

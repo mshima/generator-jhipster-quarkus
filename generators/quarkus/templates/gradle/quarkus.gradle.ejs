@@ -32,8 +32,6 @@ modernizer {
 test.onlyIf { !project.hasProperty('skipTests') }
 test {
     systemProperty "java.util.logging.manager", "org.jboss.logmanager.LogManager"
-    // The main class sets it when the application starts: the request firewall reads every URI
-    systemProperty "vertx.disableURIValidation", "true"
     useJUnitPlatform()
     exclude "**/*IT*", "**/*IntTest*"
 

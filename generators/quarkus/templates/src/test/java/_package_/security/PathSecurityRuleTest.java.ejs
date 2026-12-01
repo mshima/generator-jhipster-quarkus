@@ -53,7 +53,6 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Locale;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -306,7 +305,8 @@ public class PathSecurityRuleTest {
 
     @Test
     public void uriThatDoesNotParseIsABadRequest() throws Exception {
-        // Sent as written: an HTTP client refuses to send such a URI
+        // Sent as written: an HTTP client refuses to send such a URI. The HTTP server refuses it before any handler,
+        // with no body: another refusal the contract accepts
         for (String path : List.of("/api/path-security-test/%zz", "/api/path-security-test/a|b", "/%zz")) {
             String response;
             try (Socket socket = new Socket(base.getHost(), base.getPort())) {
@@ -321,8 +321,7 @@ public class PathSecurityRuleTest {
             }
 
             assertThat(response).as(path).startsWith("HTTP/1.1 400");
-            assertThat(response.toLowerCase(Locale.ROOT)).as(path).contains("content-type: application/problem+json");
-            assertThat(response).as(path).contains("\"message\":\"error.http.400\"");
+            assertThat(response.substring(response.indexOf("\r\n\r\n") + 4)).as(path).isEmpty();
         }
     }
 
