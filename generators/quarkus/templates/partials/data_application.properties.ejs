@@ -21,7 +21,7 @@
 <%_ if (prodDatabaseType === 'mariadb') { _%>
 quarkus.datasource.db-kind=mariadb
 <%_ } else if (prodDatabaseType === 'mssql') { _%>
-quarkus.datasource.db-kind=sqlserver
+quarkus.datasource.db-kind=mssql
 <%_ } else if (prodDatabaseType === 'mysql') { _%>
 quarkus.datasource.db-kind=mysql
 <%_ } else if (prodDatabaseType === 'postgresql') { _%>
@@ -47,7 +47,7 @@ quarkus.datasource.db-kind=oracle
 <%_ } _%>
 <%_ if (devDatabaseType === 'mssql') { _%>
 %dev.quarkus.datasource.jdbc.url=jdbc:sqlserver://localhost:1433;database=<%= baseName %>
-%dev.quarkus.datasource.db-kind=sqlserver
+%dev.quarkus.datasource.db-kind=mssql
 %dev.quarkus.datasource.username=SA
 %dev.quarkus.datasource.password=yourStrong(!)Password
 <%_ } _%>
