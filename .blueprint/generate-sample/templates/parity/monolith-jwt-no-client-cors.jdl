@@ -1,0 +1,12 @@
+application {
+  config {
+    baseName cors
+    applicationType monolith
+    authenticationType jwt
+    buildTool maven
+    clientFramework no
+    prodDatabaseType postgresql
+    devDatabaseType h2Disk
+    cacheProvider no
+  }
+}

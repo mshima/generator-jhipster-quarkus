@@ -1,0 +1,20 @@
+application {
+  config {
+    applicationType microservice,
+    baseName msprobe,
+    authenticationType oauth2,
+    databaseType sql,
+    devDatabaseType h2Memory,
+    prodDatabaseType postgresql,
+    buildTool maven,
+    serviceDiscoveryType no,
+    serverPort 8081,
+    skipClient true,
+    languages [en]
+    nativeLanguage en
+  }
+  entities *
+}
+entity Note {
+  title String required
+}

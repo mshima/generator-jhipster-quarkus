@@ -1,0 +1,402 @@
+application {
+  config {
+    applicationType monolith
+    authenticationType jwt
+    baseName jdlEntities
+    packageName com.mycompany.myapp
+    prodDatabaseType postgresql
+    devDatabaseType h2Disk
+    buildTool maven
+    skipClient true
+    languages [en]
+    nativeLanguage en
+    testFrameworks []
+  }
+  entities *
+}
+
+// 01-non-updatable-entity.jdl
+@ChangelogDate(20230100000000)
+entity NonUpdatableEntity
+
+// 02-authority-relationship.jdl
+@ChangelogDate(20230200000000)
+entity AuthorityRelationship {
+  name String
+}
+
+@EntityReadAuthority(ROLE_USER)
+entity Authority {}
+
+relationship ManyToOne {
+  AuthorityRelationship{authority} to Authority
+}
+
+// custom-domain.jdl
+@ChangelogDate(20200804035400)
+@EntityPackage("app.custom")
+entity CustomPackageParent {
+  parentName String
+}
+
+@ChangelogDate(20200804035401)
+@EntityPackage("app.child")
+entity CustomPackageChild {
+  childName String
+}
+
+relationship OneToMany {
+  CustomPackageParent to CustomPackageChild
+}
+
+relationship ManyToOne {
+  CustomPackageChild to User with builtInEntity
+}
+
+dto CustomPackageParent, CustomPackageChild with mapstruct
+service CustomPackageParent, CustomPackageChild with serviceClass
+
+// custom-id.jdl
+/*
+ * Integer custom id
+ */
+@ChangelogDate(20200805000100)
+entity EntityIntegerId {
+  id Integer
+  name String
+}
+
+/*
+ * Integer custom id and sequence
+ */
+@ChangelogDate(20200805000200)
+entity EntityCustomSequence {
+  @SequenceGeneratorName(entityIntegerIdSeq)
+  id Long
+  name String
+}
+
+/*
+ * UUID custom id
+ */
+@ChangelogDate(20200805000300)
+entity EntityUuidId {
+  id UUID
+}
+
+@ChangelogDate(20200805000301)
+entity EntityUuidIdMapsId {
+}
+
+@ChangelogDate(20200805000302)
+entity EntityUuidIdRelationship {
+  id UUID
+}
+
+relationship OneToOne {
+  EntityUuidIdMapsId to @Id EntityUuidId
+  EntityUuidIdRelationship{oneToOne} to EntityUuidId{oneToOneBack}
+  EntityUuidIdRelationship{oneToOneMapsId} to EntityUuidIdMapsId{oneToOneMapsIdBack}
+}
+
+relationship ManyToOne {
+  EntityUuidIdRelationship{manyToOne} to EntityUuidId{manyToOneBack}
+  EntityUuidIdRelationship{manyToOneMapsId} to EntityUuidIdMapsId{manyToOneMapsIdBack}
+}
+
+relationship ManyToMany {
+  EntityUuidIdRelationship{manyToMany} to EntityUuidId{manyToManyBack}
+  EntityUuidIdRelationship{manyToManyMapsId} to EntityUuidIdMapsId{manyToManyMapsIdBack}
+}
+
+/*
+ * UUID custom id with DTO
+ */
+@ChangelogDate(20200805000400)
+entity EntityUuidIdDTO {
+  id UUID
+}
+
+@ChangelogDate(20200805000401)
+entity EntityUuidIdDTOMapsId {
+}
+
+@ChangelogDate(20200805000402)
+entity EntityUuidIdDTORel {
+  id UUID
+}
+
+relationship OneToOne {
+  EntityUuidIdDTOMapsId to @Id EntityUuidIdDTO
+  EntityUuidIdDTORel{oneToOne} to EntityUuidIdDTO{oneToOneBack}
+  EntityUuidIdDTORel{oneToOneMapsId} to EntityUuidIdDTOMapsId{oneToOneMapsIdBack}
+}
+
+relationship ManyToOne {
+  EntityUuidIdDTORel{manyToOne} to EntityUuidIdDTO{manyToOneBack}
+  EntityUuidIdDTORel{manyToOneMapsId} to EntityUuidIdDTOMapsId{manyToOneMapsIdBack}
+}
+
+relationship ManyToMany {
+  EntityUuidIdDTORel{manyToMany} to EntityUuidIdDTO{manyToManyBack}
+  EntityUuidIdDTORel{manyToManyMapsId} to EntityUuidIdDTOMapsId{manyToManyMapsIdBack}
+}
+
+dto EntityUuidIdDTO, EntityUuidIdDTOMapsId, EntityUuidIdDTORel with mapstruct
+
+/*
+ * Custom named id
+ */
+@ChangelogDate(20200805000500)
+entity EntityCustomId {
+  @Id customId Long
+}
+
+@ChangelogDate(20200805000501)
+entity EntityCustomIdMapsId {
+}
+
+@ChangelogDate(20200805000502)
+entity EntityCustomIdRelationship {
+  @Id relatedId Long
+}
+
+relationship OneToOne {
+  EntityCustomIdMapsId to @Id EntityCustomId
+  EntityCustomIdRelationship{oneToOne} to EntityCustomId{oneToOneBack}
+  EntityCustomIdRelationship{oneToOneMapsId} to EntityCustomIdMapsId{oneToOneMapsIdBack}
+}
+
+relationship ManyToOne {
+  EntityCustomIdRelationship{manyToOne} to EntityCustomId{manyToOneBack}
+  EntityCustomIdRelationship{manyToOneMapsId} to EntityCustomIdMapsId{manyToOneMapsIdBack}
+}
+
+relationship ManyToMany {
+  EntityCustomIdRelationship{manyToMany} to EntityCustomId{manyToManyBack}
+  EntityCustomIdRelationship{manyToManyMapsId} to EntityCustomIdMapsId{manyToManyMapsIdBack}
+}
+
+/*
+ * Custom named id with dto
+ */
+@ChangelogDate(20200805000600)
+entity EntityCustomIdDTO {
+  @Id customId Long
+}
+
+@ChangelogDate(20200805000601)
+entity EntityCustomIdDTOMapsId {
+}
+
+@ChangelogDate(20200805000602)
+entity EntityCustomIdDTORel {
+  @Id relatedId Long
+}
+
+relationship OneToOne {
+  EntityCustomIdDTOMapsId to @Id EntityCustomIdDTO
+  EntityCustomIdDTORel{oneToOne} to EntityCustomIdDTO{oneToOneBack}
+  EntityCustomIdDTORel{oneToOneMapsId} to EntityCustomIdDTOMapsId{oneToOneMapsIdBack}
+}
+
+relationship ManyToOne {
+  EntityCustomIdDTORel{manyToOne} to EntityCustomIdDTO{manyToOneBack}
+  EntityCustomIdDTORel{manyToOneMapsId} to EntityCustomIdDTOMapsId{manyToOneMapsIdBack}
+}
+
+relationship ManyToMany {
+  EntityCustomIdDTORel{manyToMany} to EntityCustomIdDTO{manyToManyBack}
+  EntityCustomIdDTORel{manyToManyMapsId} to EntityCustomIdDTOMapsId{manyToManyMapsIdBack}
+}
+
+dto EntityCustomIdDTO, EntityCustomIdDTOMapsId, EntityCustomIdDTORel with mapstruct
+
+/*
+ * UUID Custom named id with filtering
+ */
+@ChangelogDate(20200805000700)
+entity UuidIdFiltering {
+  @Id customId UUID
+}
+
+@ChangelogDate(20200805000701)
+entity UuidIdFilteringMapsId {
+}
+
+@ChangelogDate(20200805000702)
+entity UuidIdFilteringRelationship {
+  @Id relatedId UUID
+}
+
+relationship OneToOne {
+  UuidIdFilteringMapsId to @Id UuidIdFiltering
+  UuidIdFilteringRelationship{oneToOne} to UuidIdFiltering{oneToOneBack}
+  UuidIdFilteringRelationship{oneToOneMapsId} to UuidIdFilteringMapsId{oneToOneMapsIdBack}
+}
+
+relationship ManyToOne {
+  UuidIdFilteringRelationship{manyToOne} to UuidIdFiltering{manyToOneBack}
+  UuidIdFilteringRelationship{manyToOneMapsId} to UuidIdFilteringMapsId{manyToOneMapsIdBack}
+}
+
+relationship ManyToMany {
+  UuidIdFilteringRelationship{manyToMany} to UuidIdFiltering{manyToManyBack}
+  UuidIdFilteringRelationship{manyToManyMapsId} to UuidIdFilteringMapsId{manyToManyMapsIdBack}
+}
+
+filter UuidIdFiltering, UuidIdFilteringMapsId, UuidIdFilteringRelationship
+service UuidIdFiltering, UuidIdFilteringMapsId, UuidIdFilteringRelationship with serviceClass
+
+/*
+ * Custom named id with required relationships, mapstruct dtos and search
+ */
+@ChangelogDate(20200805000800)
+entity EntityCustomIdRequiredDTO {
+  @Id customId Long
+}
+
+@ChangelogDate(20200805000801)
+entity EntityCustomIdRequiredDTOMapsId {
+}
+
+@ChangelogDate(20200805000802)
+entity EntityCustomIdRequiredDTORel {
+  @Id relatedId Long
+}
+
+relationship OneToOne {
+  EntityCustomIdRequiredDTOMapsId to @Id EntityCustomIdRequiredDTO
+  EntityCustomIdRequiredDTORel{oneToOne required} to EntityCustomIdRequiredDTO{oneToOneBack}
+  EntityCustomIdRequiredDTORel{oneToOneMapsId required} to EntityCustomIdRequiredDTOMapsId{oneToOneMapsIdBack}
+}
+
+relationship ManyToOne {
+  EntityCustomIdRequiredDTORel{manyToOne required} to EntityCustomIdRequiredDTO{manyToOneBack}
+  EntityCustomIdRequiredDTORel{manyToOneMapsId required} to EntityCustomIdRequiredDTOMapsId{manyToOneMapsIdBack}
+}
+
+relationship ManyToMany {
+  EntityCustomIdRequiredDTORel{manyToMany required} to EntityCustomIdRequiredDTO{manyToManyBack}
+  EntityCustomIdRequiredDTORel{manyToManyMapsId required} to EntityCustomIdRequiredDTOMapsId{manyToManyMapsIdBack}
+}
+
+dto EntityCustomIdRequiredDTO, EntityCustomIdRequiredDTOMapsId, EntityCustomIdRequiredDTORel with mapstruct
+
+// cyclic.jdl
+@ChangelogDate(20200905000100)
+entity CyclicA {
+  name String
+}
+
+@ChangelogDate(20200905000200)
+entity CyclicB {
+  name String
+}
+
+relationship ManyToMany {
+  CyclicA{b required} to CyclicB{a required}
+}
+
+// string-id.jdl
+/*
+ * User provided String id, like User.login (#32434)
+ */
+@ChangelogDate(20200805000900)
+entity EntityWithStringId {
+  @AutoGenerate(false)
+  id String required
+  name String
+}
+
+// user-management.jdl
+@SkipClient(false)
+entity UserManagement
+
+
+// field-validations.jdl
+/*
+ * Every field type and every validation, each one with a limit a value can break: the entity JDL files of JHipster
+ * have no validation, and its FieldTestEntity has limits no value breaks (minlength 0, min 0) and no unique.
+ * A unique field has no other rule: the probe gives it a new value at each record.
+ */
+enum FieldValidationLevel {
+  LOW, MEDIUM, HIGH
+}
+
+@ChangelogDate(20261121000100)
+entity FieldValidation {
+  textValue String
+  textRequired String required
+  textMinlength String minlength(3)
+  textMaxlength String maxlength(10)
+  textPattern String pattern(/^[a-z]+$/)
+  textUnique String unique
+  textEvery String required minlength(3) maxlength(10) pattern(/^[a-z]+$/)
+  integerValue Integer
+  integerRequired Integer required
+  integerMin Integer min(10)
+  integerMax Integer max(100)
+  integerUnique Integer unique
+  longValue Long
+  longRequired Long required
+  longMin Long min(10)
+  longMax Long max(100)
+  floatValue Float
+  floatRequired Float required
+  floatMin Float min(10)
+  floatMax Float max(100)
+  doubleValue Double
+  doubleRequired Double required
+  doubleMin Double min(10)
+  doubleMax Double max(100)
+  bigDecimalValue BigDecimal
+  bigDecimalRequired BigDecimal required
+  bigDecimalMin BigDecimal min(10)
+  bigDecimalMax BigDecimal max(100)
+  localDateValue LocalDate
+  localDateRequired LocalDate required
+  instantValue Instant
+  instantRequired Instant required
+  zonedDateTimeValue ZonedDateTime
+  zonedDateTimeRequired ZonedDateTime required
+  localTimeValue LocalTime
+  localTimeRequired LocalTime required
+  durationValue Duration
+  durationRequired Duration required
+  booleanValue Boolean
+  booleanRequired Boolean required
+  uuidValue UUID
+  uuidRequired UUID required
+  levelValue FieldValidationLevel
+  levelRequired FieldValidationLevel required
+  imageValue ImageBlob
+  imageRequired ImageBlob required
+  imageMinbytes ImageBlob minbytes(2)
+  imageMaxbytes ImageBlob maxbytes(8)
+  fileValue AnyBlob
+  fileRequired AnyBlob required
+  fileMinbytes AnyBlob minbytes(2)
+  fileMaxbytes AnyBlob maxbytes(8)
+  notesValue TextBlob
+  notesRequired TextBlob required
+}
+
+/*
+ * The validations through a DTO and a service: one field by rule.
+ */
+@ChangelogDate(20261121000200)
+entity FieldValidationMapped {
+  textRequired String required
+  textMinlength String minlength(3)
+  textMaxlength String maxlength(10)
+  textPattern String pattern(/^[a-z]+$/)
+  textUnique String unique
+  integerMin Integer min(10)
+  integerMax Integer max(100)
+  levelRequired FieldValidationLevel required
+  imageRequired ImageBlob required
+}
+
+dto FieldValidationMapped with mapstruct
+service FieldValidationMapped with serviceClass

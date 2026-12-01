@@ -1,0 +1,58 @@
+application {
+  config {
+    applicationType monolith,
+    baseName parity,
+    packageName com.jhipster.node,
+    databaseType sql,
+    devDatabaseType h2Disk,
+    prodDatabaseType postgresql,
+    authenticationType jwt,
+    skipClient true
+    creationTimestamp 1703390064219
+    jwtSecretKey "MGU0OWQ4MTIwZWE1YjEzNWM5MTdmZmEzMjZmMmZlY2M2ZGViZTA3YzFkNGJhYWU1YjRhMjE5NjJlNjM0ODg0ODYxMDg0NDllMDJlNGUwODM4NGRiODMzNzY2NmM4ZjE1OGIzYzc0MDQ4Mzk0NDEwNDRlMTdkNDI3OGNiNjU2NjM="
+    languages [en]
+    nativeLanguage en
+  }
+
+  entities *
+
+  search Author, Book, Tag with no
+}
+enum Level { LOW, HIGH }
+@ChangelogDate("20231229013939")
+entity Author {
+  name String required minlength(2) maxlength(20),
+  email String pattern(/^[a-z]+@[a-z]+$/) unique,
+  age Integer min(18) max(99),
+  score Float,
+  price BigDecimal min(0),
+  level Level required,
+  active Boolean,
+  born LocalDate,
+  seen Instant,
+  zoned ZonedDateTime,
+  span Duration,
+  token UUID,
+  photo ImageBlob maxbytes(5000),
+  notes TextBlob,
+  doc Blob
+}
+@ChangelogDate("20231229014039")
+entity Book {
+  title String required
+}
+@ChangelogDate("20231229014139")
+entity Tag {
+  label String required
+}
+relationship ManyToOne {
+  Book{author(name) required} to Author
+}
+relationship ManyToMany {
+  Book{tag(label)} to Tag{book}
+}
+paginate Author with pagination
+paginate Book with infinite-scroll
+dto * with mapstruct
+service * with serviceClass
+filter Author
