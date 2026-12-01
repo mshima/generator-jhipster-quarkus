@@ -50,6 +50,8 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * The remember-me login: a cookie of its own, apart from the session, which logs the user in again once the session is
@@ -60,8 +62,9 @@ import javax.crypto.spec.SecretKeySpec;
  * {@code jhipster.security.remember-me.key}), so that a copy of the table logs no one in. A request of the API with the
  * cookie and no session logs the user in, in a new session, and gets a new validator for the same series (the previous
  * one still valid for 5 seconds, for the requests the browser sent at the same time); a validator that is neither the
- * current one nor that previous one is a copy of a cookie used after its owner, and deletes the series. A login is
- * valid for 31 days after its last use. The logout deletes the login of its cookie; a change of the password, its
+ * current one nor that previous one is a copy of a cookie used after its owner (or its owner after the copy): it deletes
+ * every remember-me login of the user, and ends every session of the user, as a reset of the password does, since the
+ * copy may already have logged in. A login is valid for 31 days after its last use. The logout deletes the login of its cookie; a change of the password, its
  * reset, the deactivation and the deletion of the user delete all of the user's.
  * <p>
  * The cookie is {@code HttpOnly}, with the attributes of the cookie of the session ({@link SessionCookies}). Neither
@@ -69,6 +72,8 @@ import javax.crypto.spec.SecretKeySpec;
  */
 @ApplicationScoped
 public class RememberMeService {
+
+    private static final Logger LOG = LoggerFactory.getLogger(RememberMeService.class);
 
     /** The days a login stays valid after its last use. */
     public static final int TOKEN_VALIDITY_DAYS = 31;
@@ -94,15 +99,19 @@ public class RememberMeService {
 
     private final UserRepository userRepository;
 
+    private final UserSessions userSessions;
+
     private final SecretKeySpec key;
 
     public RememberMeService(
         PersistentTokenRepository persistentTokenRepository,
         UserRepository userRepository,
+        UserSessions userSessions,
         JHipsterProperties jHipsterProperties
     ) {
         this.persistentTokenRepository = persistentTokenRepository;
         this.userRepository = userRepository;
+        this.userSessions = userSessions;
         this.key = new SecretKeySpec(jHipsterProperties.security().rememberMe().key().getBytes(StandardCharsets.UTF_8), "HmacSHA256");
     }
 
@@ -176,7 +185,7 @@ public class RememberMeService {
             PersistentToken token = found.orElseThrow();
             if (!matches(token.getTokenValue(), hash)) {
                 // The series with another validator: a copy of the cookie, used after its owner (or the reverse)
-                delete(token);
+                theft(token);
                 return Optional.empty();
             }
             if (token.getTokenDate() == null || token.getTokenDate().plusDays(TOKEN_VALIDITY_DAYS).isBefore(LocalDate.now())) {
@@ -245,6 +254,21 @@ public class RememberMeService {
             .filter(token -> token.getSeries().equals(series))
             .findAny()
             .ifPresent(this::delete);
+    }
+
+    /**
+     * A remember-me login whose cookie was copied: every remember-me login of its user deleted, and every session of the
+     * user ended.
+     */
+    private void theft(PersistentToken token) {
+        Optional<User> user = userOf(token);
+        if (user.isEmpty()) {
+            delete(token);
+            return;
+        }
+        LOG.warn("A remember-me login of {} was used with a replaced validator: its logins and sessions are ended", user.orElseThrow().getLogin());
+        persistentTokenRepository.findByUser(user.orElseThrow()).forEach(this::delete);
+        userSessions.endAll(user.orElseThrow().getLogin());
     }
 
     private void update(PersistentToken token, String validator, Client client) {

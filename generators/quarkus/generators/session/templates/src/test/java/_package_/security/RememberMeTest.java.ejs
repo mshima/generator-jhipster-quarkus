@@ -54,7 +54,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Tests of the remember-me login ({@link RememberMeService}): its cookie, the hash of its validator, its rotation, the
- * grace of the previous validator, the theft of a cookie, and its deletions.
+ * grace of the previous validator, the theft of a cookie (every login and session of the user ended), and its
+ * deletions.
  */
 @QuarkusTest
 public class RememberMeTest {
@@ -189,6 +190,28 @@ public class RememberMeTest {
         assertThat(expires(response, REMEMBER_ME)).isTrue();
         assertThat(token(series(cookie))).isEmpty();
         assertThat(withRememberMe(rotated).statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    public void anOldValidatorEndsEveryLoginAndSessionOfTheUser() {
+        String cookie = rememberMe();
+        String other = rememberMe();
+        String session = SessionTestUtil.session(LOGIN);
+        // Rotated twice: the first validator is neither the current one nor the one just replaced
+        Response first = withRememberMe(cookie);
+        String rotated = cookieValue(withRememberMe(cookieValue(first, REMEMBER_ME)), REMEMBER_ME);
+
+        // A copy of the cookie, used after its owner, without waiting for the end of the grace
+        Response response = withRememberMe(cookie);
+
+        assertThat(response.statusCode()).isEqualTo(401);
+        assertThat(expires(response, REMEMBER_ME)).isTrue();
+        assertThat(token(series(cookie))).isEmpty();
+        assertThat(token(series(other))).isEmpty();
+        assertThat(withRememberMe(rotated).statusCode()).isEqualTo(401);
+        assertThat(withRememberMe(other).statusCode()).isEqualTo(401);
+        assertThat(withSession(session).get("/api/account").statusCode()).isEqualTo(401);
+        assertThat(withSession(cookieValue(first, SESSION)).get("/api/account").statusCode()).isEqualTo(401);
     }
 
     @Test
