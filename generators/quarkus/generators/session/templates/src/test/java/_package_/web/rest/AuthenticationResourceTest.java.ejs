@@ -73,7 +73,10 @@ public class AuthenticationResourceTest {
         assertThat(setCookie(response, SESSION)).hasValueSatisfying(cookie ->
             assertThat(cookie).containsIgnoringCase("HttpOnly").doesNotContain("Max-Age").doesNotContainIgnoringCase("Secure")
         );
-        assertThat(cookieValue(response, CSRF_COOKIE)).isNotEqualTo(SessionTestUtil.CSRF);
+        // The token of the new session, not the one before the login
+        assertThat(cookieValue(response, CSRF_COOKIE))
+            .isNotEqualTo(SessionTestUtil.csrf())
+            .isEqualTo(SessionTestUtil.csrf(cookieValue(response, SESSION)));
         assertThat(setCookie(response, CSRF_COOKIE)).hasValueSatisfying(cookie ->
             assertThat(cookie).doesNotContainIgnoringCase("HttpOnly")
         );

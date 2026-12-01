@@ -27,14 +27,18 @@ import <%= packageName %>.security.CsrfFilter;
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.response.Response;
+import io.vertx.core.http.Cookie;
+import io.vertx.ext.web.Router;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.event.Observes;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 /**
  * Tests of the CSRF check of the login through the provider ({@link CsrfFilter}): a change that carries the cookie of
- * the login carries the token of the cookie {@code XSRF-TOKEN} in the header {@code X-XSRF-TOKEN}, else it is refused
- * with {@code 403} and no body; a request without the cookie of the login, a bearer token or an anonymous one, is not
- * checked.
+ * the login carries the token of the cookie {@code XSRF-TOKEN} in the header {@code X-XSRF-TOKEN}, a token the
+ * application signed for that login, else it is refused with {@code 403} and no body; a request without the cookie of
+ * the login, a bearer token or an anonymous one, is not checked.
  */
 @QuarkusTest
 @QuarkusTestResource(MockOidcServerTestResource.class)
@@ -43,7 +47,22 @@ public class LoginCookieCsrfTest {
     /** The cookie of the login through the provider, as the browser sends it. */
     private static final String LOGIN_COOKIE = "q_session";
 
-    private static final String TOKEN = "csrf-of-the-test";
+    /** A path whose answer sets another cookie of the login, as the login and the refresh of its tokens do. */
+    private static final String NEW_LOGIN_PATH = "/api/login-cookie-csrf-test";
+
+    /** Sets another cookie of the login, as the provider's login does. */
+    @ApplicationScoped
+    static class NewLoginRoute {
+
+        void route(@Observes Router router) {
+            router
+                .get(NEW_LOGIN_PATH)
+                .handler(context -> {
+                    context.response().addCookie(Cookie.cookie(LOGIN_COOKIE, "renewed").setPath("/"));
+                    context.response().end();
+                });
+        }
+    }
 
     private static Optional<String> csrfCookie(Response response) {
         return response
@@ -54,6 +73,21 @@ public class LoginCookieCsrfTest {
             .findFirst();
     }
 
+    private static String csrfValue(Response response) {
+        String cookie = csrfCookie(response).orElseThrow(() -> new AssertionError("No CSRF cookie"));
+        int end = cookie.indexOf(';');
+        return cookie.substring(CsrfFilter.COOKIE_NAME.length() + 1, end < 0 ? cookie.length() : end);
+    }
+
+    /** The token an answer of the API gives to a login cookie. */
+    private static String tokenOf(String login) {
+        return csrfValue(asAdmin().cookie(LOGIN_COOKIE, login).get("/api/nothing"));
+    }
+
+    private static Response change(String login, String cookie, String header) {
+        return asAdmin().cookie(LOGIN_COOKIE, login).cookie(CsrfFilter.COOKIE_NAME, cookie).header(CsrfFilter.HEADER_NAME, header).delete("/api/nothing");
+    }
+
     private static void assertRefused(Response response, String name) {
         assertThat(response.statusCode()).as(name).isEqualTo(403);
         assertThat(response.asString()).as(name).isEmpty();
@@ -61,17 +95,11 @@ public class LoginCookieCsrfTest {
 
     @Test
     public void withTheLoginCookieAndWithoutTheCsrfTokenIsForbidden() {
+        String token = tokenOf("login");
         assertRefused(asAdmin().cookie(LOGIN_COOKIE, "login").delete("/api/nothing"), "without the token");
+        assertRefused(change("login", token, "wrong"), "a wrong header");
         assertRefused(
-            asAdmin()
-                .cookie(LOGIN_COOKIE, "login")
-                .cookie(CsrfFilter.COOKIE_NAME, TOKEN)
-                .header(CsrfFilter.HEADER_NAME, "wrong")
-                .delete("/api/nothing"),
-            "a wrong header"
-        );
-        assertRefused(
-            asAdmin().cookie(LOGIN_COOKIE, "login").header(CsrfFilter.HEADER_NAME, TOKEN).delete("/api/nothing"),
+            asAdmin().cookie(LOGIN_COOKIE, "login").header(CsrfFilter.HEADER_NAME, token).delete("/api/nothing"),
             "the header only"
         );
         assertRefused(
@@ -86,13 +114,49 @@ public class LoginCookieCsrfTest {
 
     @Test
     public void withTheLoginCookieAndTheCsrfTokenPasses() {
-        Response response = asAdmin()
-            .cookie(LOGIN_COOKIE, "login")
-            .cookie(CsrfFilter.COOKIE_NAME, TOKEN)
-            .header(CsrfFilter.HEADER_NAME, TOKEN)
-            .delete("/api/nothing");
+        String token = tokenOf("login");
 
-        assertThat(response.statusCode()).isEqualTo(404);
+        assertThat(change("login", token, token).statusCode()).isEqualTo(404);
+    }
+
+    @Test
+    public void aTokenTheApplicationDidNotSignIsRefused() {
+        // A cookie set by another site of the domain, which the page echoes in the header
+        String token = tokenOf("login");
+        String signature = token.substring(token.indexOf('.'));
+        for (String forged : new String[] { "forged", "forged" + signature, token + "x", "." + token }) {
+            assertRefused(change("login", forged, forged), forged);
+        }
+    }
+
+    @Test
+    public void theTokenOfAnotherLoginIsRefused() {
+        String token = tokenOf("login");
+
+        assertRefused(change("other", token, token), "another login");
+        assertRefused(
+            asAdmin()
+                .cookie(LOGIN_COOKIE, "login")
+                .cookie(LOGIN_COOKIE + "_at", "access")
+                .cookie(CsrfFilter.COOKIE_NAME, token)
+                .header(CsrfFilter.HEADER_NAME, token)
+                .delete("/api/nothing"),
+            "the login with other parts"
+        );
+    }
+
+    @Test
+    public void anAnswerSettingAnotherLoginCookieGivesItsToken() {
+        String old = tokenOf("login");
+
+        Response response = asAdmin().cookie(LOGIN_COOKIE, "login").cookie(CsrfFilter.COOKIE_NAME, old).get(NEW_LOGIN_PATH);
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        String token = csrfValue(response);
+        assertThat(token).isNotEqualTo(old);
+        assertThat(change("renewed", token, token).statusCode()).isEqualTo(404);
+        assertRefused(change("renewed", old, old), "the token of the previous cookie");
+        assertRefused(change("login", token, token), "the previous cookie");
     }
 
     @Test
@@ -108,6 +172,9 @@ public class LoginCookieCsrfTest {
         );
         assertThat(csrfCookie(asAdmin().get("/api/nothing"))).isEmpty();
         assertThat(csrfCookie(given().cookie(LOGIN_COOKIE, "login").get("/management/info"))).isEmpty();
-        assertThat(csrfCookie(asAdmin().cookie(LOGIN_COOKIE, "login").cookie(CsrfFilter.COOKIE_NAME, TOKEN).get("/api/nothing"))).isEmpty();
+        // Nor to a login that has a valid one; a token of another login is replaced
+        String token = tokenOf("login");
+        assertThat(csrfCookie(asAdmin().cookie(LOGIN_COOKIE, "login").cookie(CsrfFilter.COOKIE_NAME, token).get("/api/nothing"))).isEmpty();
+        assertThat(csrfCookie(asAdmin().cookie(LOGIN_COOKIE, "other").cookie(CsrfFilter.COOKIE_NAME, token).get("/api/nothing"))).isPresent();
     }
 }

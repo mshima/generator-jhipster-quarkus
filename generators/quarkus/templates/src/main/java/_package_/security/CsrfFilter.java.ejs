@@ -18,6 +18,7 @@
 -%>
 package <%= packageName %>.security;
 
+import <%= packageName %>.config.JHipsterProperties;
 import io.quarkus.vertx.http.runtime.filters.Filters;
 import io.vertx.core.http.Cookie;
 import io.vertx.core.http.CookieSameSite;
@@ -28,32 +29,63 @@ import io.vertx.ext.web.RoutingContext;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Observes;
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.util.Base64;
+<%_ if (authenticationTypeOauth2) { _%>
+import java.util.Comparator;
+<%_ } _%>
+import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
+<%_ if (authenticationTypeOauth2) { _%>
+import java.util.stream.Collectors;
+<%_ } _%>
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 
 /**
- * The protection against cross-site request forgery of the login by a cookie (double submit): a request that changes
- * data carries the token of the cookie {@code XSRF-TOKEN} in the header {@code X-XSRF-TOKEN}, which only a page of the
- * application can read, else it is refused with {@code 403} and no body, before the authentication and the routing.
- * The same token serves several requests.
-<%_ if (authenticationTypeOauth2) { _%>
- * <p>
- * A request is checked when it carries the cookie of the login through the provider ({@code q_session}, and its
- * parts), which the browser sends by itself. A request without it is not: a bearer token or an anonymous request has
- * no credential a browser sends by itself, and a client of the API sends no CSRF token.
-<%_ } _%>
+ * The protection against cross-site request forgery of the login by a cookie: a request that changes data carries the
+ * CSRF token in the header {@code X-XSRF-TOKEN}, which only a page of the application can read from the cookie
+ * {@code XSRF-TOKEN}, else it is refused with {@code 403} and no body, before the authentication and the routing. The
+ * same token serves several requests.
 <%_ if (authenticationTypeSession) { _%>
  * <p>
  * Every change is checked: the ones of a session, and the ones without session (the login, the registration, the
  * reset of a password), the browser sending the cookie of the session by itself. A bearer token is not a credential of
  * the application: a request with one is checked like any other.
+ * <p>
+ * A session keeps its own token ({@link UserSessions}, synchronizer token): the cookie and the header of a change of the
+ * session are that token, which another session, or the token of the browser before the login, is not. A new session
+ * has a new token, which the login gives. A request without session (or with a session that ended) carries a signed
+ * token (signed double submit): the cookie and the header are the same token, a random value and the HMAC of it with
+ * the key {@code jhipster.security.csrf.key}, so that a cookie set by another site of the domain, which the header
+ * would echo, is refused unless the application signed it. Such a token is bound to the absence of a session only: the
+ * browser has nothing else the application knows before the login (an address or a user agent changes, or is known to
+ * another site), and the token of the session replaces it at the login.
+<%_ } _%>
+<%_ if (authenticationTypeOauth2) { _%>
+ * <p>
+ * A request is checked when it carries the cookie of the login through the provider ({@code q_session}, and its
+ * parts), which the browser sends by itself. A request without it is not: a bearer token or an anonymous request has
+ * no credential a browser sends by itself, and a client of the API sends no CSRF token.
+ * <p>
+ * The token is signed and bound to the login (signed double submit): the cookie and the header are the same token, a
+ * random value and the HMAC, with the key {@code jhipster.security.csrf.key}, of the SHA-256 of the cookies of the
+ * login and of that value. A cookie set by another site of the domain, or the token of another login, is refused.
+ * When an answer sets other cookies of the login (the login, the refresh of its tokens), it gives a token bound to them.
 <%_ } _%>
  * <p>
- * The answer of the API to a request without the cookie gives it<% if (authenticationTypeOauth2) { %>, when the request carries the cookie of the login<% } %>: the clients read it before their first change. Only
- * the API, whose answers no cache keeps, gives it: never a file of the client a shared cache may keep. Its attributes
- * are the ones of the login cookie: {@code Secure} when the request reached the application by HTTPS (on its own
- * connection or through a proxy the deployment declared), so that over plain HTTP the two are sent alike.
+<%_ if (authenticationTypeOauth2) { _%>
+ * The answer of the API to a request of the login without a valid token gives one: the clients read it before their
+ * first change. Only the API, whose answers no cache keeps, gives it (and an answer that sets the cookies of the
+ * login): never a file of the client a shared cache may keep.
+<%_ } else { _%>
+ * The answer of the API to a request without a valid token gives one: the clients read it before their first change.
+ * Only the API, whose answers no cache keeps, gives it: never a file of the client a shared cache may keep.
+<%_ } _%>
+ * Its attributes are the ones of the login cookie: {@code Secure} when the request reached the application by HTTPS
+ * (on its own connection or through a proxy the deployment declared), so that over plain HTTP the two are sent alike.
  */
 @ApplicationScoped
 public class CsrfFilter {
@@ -64,67 +96,215 @@ public class CsrfFilter {
     public static final String COOKIE_NAME = "XSRF-TOKEN";
 
     public static final String HEADER_NAME = "X-XSRF-TOKEN";
+<%_ if (authenticationTypeSession) { _%>
+
+    /** The data of a request whose answer gives the token of the session the request opened: no other is given. */
+    public static final String TOKEN_GIVEN = CsrfFilter.class.getName() + ".given";
+
+    /** What the signed tokens are bound to: the browser before the login. */
+    private static final String PRE_LOGIN = "pre-login";
+<%_ } _%>
 <%_ if (authenticationTypeOauth2) { _%>
 
     /** The cookies of the login through the provider: q_session, and q_session_at and q_session_rt when split. */
     private static final String LOGIN_COOKIE_PREFIX = "q_session";
 <%_ } _%>
 
+    /** 32 bytes: a value nobody guesses. */
+    private static final int RANDOM_BYTES = 32;
+
     private static final Set<HttpMethod> SAFE_METHODS = Set.of(HttpMethod.GET, HttpMethod.HEAD, HttpMethod.OPTIONS, HttpMethod.TRACE);
+
+    private final SecureRandom random = new SecureRandom();
+
+    private final SecretKeySpec key;
+<%_ if (authenticationTypeSession) { _%>
+
+    private final UserSessions userSessions;
+<%_ } _%>
+
+    public CsrfFilter(JHipsterProperties jHipsterProperties<% if (authenticationTypeSession) { %>, UserSessions userSessions<% } %>) {
+        this.key = new SecretKeySpec(jHipsterProperties.security().csrf().key().getBytes(StandardCharsets.UTF_8), "HmacSHA256");
+<%_ if (authenticationTypeSession) { _%>
+        this.userSessions = userSessions;
+<%_ } _%>
+    }
 
     void register(@Observes Filters filters) {
         filters.register(this::filter, PRIORITY);
     }
+<%_ if (authenticationTypeSession) { _%>
 
     private void filter(RoutingContext context) {
         HttpServerRequest request = context.request();
+        Optional<UserSessions.UserSession> session = SessionCookies.value(request, SessionCookies.SESSION).flatMap(userSessions::peek);
         String path = request.path();
-        if (path != null && path.startsWith("/api/") && request.getCookie(COOKIE_NAME) == null<% if (authenticationTypeOauth2) { %> && isChecked(request)<% } %>) {
-            context.addHeadersEndHandler(ignored -> giveToken(request, context.response()));
+        if (path != null && path.startsWith("/api/")) {
+            context.addHeadersEndHandler(ignored -> giveToken(context, session));
         }
-        if (!SAFE_METHODS.contains(request.method()) && isChecked(request) && !hasToken(request)) {
+        if (!SAFE_METHODS.contains(request.method()) && !hasToken(request, session)) {
             context.response().setStatusCode(403).end();
             return;
         }
         context.next();
     }
 
-    /** Whether the CSRF token of a request that changes data is checked. */
-    private static boolean isChecked(HttpServerRequest request) {
-<%_ if (authenticationTypeOauth2) { _%>
-        // The cookie of the login through the provider, whole or split in parts
-        return request
-            .cookies()
-            .stream()
-            .anyMatch(cookie -> cookie.getName().startsWith(LOGIN_COOKIE_PREFIX));
-<%_ } else { _%>
-        return true;
-<%_ } _%>
-    }
-
-    private static boolean hasToken(HttpServerRequest request) {
-        Cookie cookie = request.getCookie(COOKIE_NAME);
+    /**
+     * Whether a change carries its token in the cookie and the header: the token of its session, else a signed one.
+     */
+    private boolean hasToken(HttpServerRequest request, Optional<UserSessions.UserSession> session) {
         String header = request.getHeader(HEADER_NAME);
-        if (cookie == null || cookie.getValue().isEmpty() || header == null || header.isEmpty()) {
+        Cookie cookie = request.getCookie(COOKIE_NAME);
+        if (header == null || header.isEmpty() || cookie == null || !isEqual(cookie.getValue(), header)) {
             return false;
         }
-        return MessageDigest.isEqual(cookie.getValue().getBytes(StandardCharsets.UTF_8), header.getBytes(StandardCharsets.UTF_8));
+        return session.isPresent() ? isEqual(header, session.orElseThrow().csrfToken()) : isSigned(header, PRE_LOGIN);
     }
 
-    private static void giveToken(HttpServerRequest request, HttpServerResponse response) {
-        boolean given = response
+    /**
+     * Gives the token of the session of the request, or a signed one without session, unless the request has it, the
+     * answer gives one (the login, the logout), or a session opened by the request gives its own.
+     */
+    private void giveToken(RoutingContext context, Optional<UserSessions.UserSession> requestSession) {
+        HttpServerRequest request = context.request();
+        HttpServerResponse response = context.response();
+        if (context.get(TOKEN_GIVEN) != null || isGiven(response)) {
+            return;
+        }
+        Cookie cookie = request.getCookie(COOKIE_NAME);
+        String current = cookie == null ? null : cookie.getValue();
+        // The session may have ended during the request
+        Optional<UserSessions.UserSession> session = requestSession.flatMap(open -> userSessions.peek(open.id()));
+        if (session.isPresent()) {
+            String token = session.orElseThrow().csrfToken();
+            if (!token.equals(current)) {
+                response.headers().add("Set-Cookie", tokenCookie(request, token));
+            }
+        } else if (current == null || !isSigned(current, PRE_LOGIN)) {
+            response.headers().add("Set-Cookie", tokenCookie(request, newToken()));
+        }
+    }
+
+    /** A new signed token, for a browser without session: the one an answer of the API gives it. */
+    public String newToken() {
+        return signedToken(PRE_LOGIN);
+    }
+<%_ } _%>
+<%_ if (authenticationTypeOauth2) { _%>
+
+    private void filter(RoutingContext context) {
+        HttpServerRequest request = context.request();
+        Optional<String> login = loginOf(request);
+        context.addHeadersEndHandler(ignored -> giveToken(context, login));
+        if (!SAFE_METHODS.contains(request.method()) && login.isPresent() && !hasToken(request, login.orElseThrow())) {
+            context.response().setStatusCode(403).end();
+            return;
+        }
+        context.next();
+    }
+
+    /** Whether a change carries a token signed for its login, in the cookie and the header. */
+    private boolean hasToken(HttpServerRequest request, String login) {
+        Cookie cookie = request.getCookie(COOKIE_NAME);
+        String header = request.getHeader(HEADER_NAME);
+        if (cookie == null || header == null || header.isEmpty()) {
+            return false;
+        }
+        return isEqual(cookie.getValue(), header) && isSigned(header, login);
+    }
+
+    /**
+     * Gives a token bound to the login: when the answer sets other cookies of the login, or when an answer of the API
+     * goes to a login without a valid token.
+     */
+    private void giveToken(RoutingContext context, Optional<String> requestLogin) {
+        HttpServerRequest request = context.request();
+        HttpServerResponse response = context.response();
+        // The cookies of the request, with the ones the answer sets: the cookies of the browser once it has the answer
+        Optional<String> login = loginOf(request);
+        if (login.isEmpty() || isGiven(response)) {
+            return;
+        }
+        boolean changed = !login.equals(requestLogin);
+        String path = request.path();
+        Cookie cookie = request.getCookie(COOKIE_NAME);
+        boolean valid = cookie != null && isSigned(cookie.getValue(), login.orElseThrow());
+        if (changed || (path != null && path.startsWith("/api/") && !valid)) {
+            response.headers().add("Set-Cookie", tokenCookie(request, signedToken(login.orElseThrow())));
+        }
+    }
+
+    /**
+     * What a token of the login is bound to: the SHA-256 of the cookies of the login, whole or split in parts, by name.
+     *
+     * @return empty without the cookie of the login.
+     */
+    private static Optional<String> loginOf(HttpServerRequest request) {
+        String cookies = request
+            .cookies()
+            .stream()
+            .filter(cookie -> cookie.getName().startsWith(LOGIN_COOKIE_PREFIX))
+            // A cookie the answer removes is no longer the browser's
+            .filter(cookie -> cookie.getMaxAge() != 0 && !cookie.getValue().isEmpty())
+            .sorted(Comparator.comparing(Cookie::getName))
+            .map(cookie -> cookie.getName() + "=" + cookie.getValue())
+            .collect(Collectors.joining("\n"));
+        if (cookies.isEmpty()) {
+            return Optional.empty();
+        }
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(cookies.getBytes(StandardCharsets.UTF_8));
+            return Optional.of("login:" + Base64.getUrlEncoder().withoutPadding().encodeToString(digest));
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+<%_ } _%>
+
+    private static boolean isGiven(HttpServerResponse response) {
+        return response
             .headers()
             .getAll("Set-Cookie")
             .stream()
             .anyMatch(cookie -> cookie.startsWith(COOKIE_NAME + "="));
-        if (!given) {
-            response.headers().add("Set-Cookie", newToken(request));
+    }
+
+    /** A signed token: a random value and the HMAC of what it is bound to and of that value. */
+    private String signedToken(String binding) {
+        byte[] bytes = new byte[RANDOM_BYTES];
+        random.nextBytes(bytes);
+        String value = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        return value + "." + signature(binding, value);
+    }
+
+    /** Whether a token is a signed token bound to this. */
+    private boolean isSigned(String token, String binding) {
+        int separator = token.indexOf('.');
+        if (separator <= 0 || separator == token.length() - 1) {
+            return false;
+        }
+        return isEqual(token.substring(separator + 1), signature(binding, token.substring(0, separator)));
+    }
+
+    /** The HMAC-SHA256 of the binding and the value, each after its length, so that no other pair gives it. */
+    private String signature(String binding, String value) {
+        String message = binding.length() + "!" + binding + "!" + value.length() + "!" + value;
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(key);
+            return Base64.getUrlEncoder().withoutPadding().encodeToString(mac.doFinal(message.getBytes(StandardCharsets.UTF_8)));
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException(e);
         }
     }
 
-    /** The {@code Set-Cookie} of a new token. */
-    public static String newToken(HttpServerRequest request) {
-        return cookie(request, UUID.randomUUID().toString(), -1);
+    private static boolean isEqual(String value, String other) {
+        return MessageDigest.isEqual(value.getBytes(StandardCharsets.UTF_8), other.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** The {@code Set-Cookie} of a token. */
+    public static String tokenCookie(HttpServerRequest request, String token) {
+        return cookie(request, token, -1);
     }
 
     /** The {@code Set-Cookie} expiring the token. */

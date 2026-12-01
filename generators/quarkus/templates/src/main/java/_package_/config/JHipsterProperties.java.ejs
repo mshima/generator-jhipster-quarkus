@@ -125,6 +125,19 @@ public interface JHipsterProperties {
             String key();
         }
 <%_ } _%>
+<%_ if (authenticationTypeSession || (authenticationTypeOauth2 && !applicationTypeMicroservice)) { _%>
+
+        Csrf csrf();
+
+        interface Csrf {
+            /**
+             * The key of the signature of the CSRF tokens not kept by a session: required, a deployment sets its own
+             * (JHIPSTER_SECURITY_CSRF_KEY), application-secret-samples.properties holds a sample for development and the
+             * tests. Another key invalidates every such token, which the next answer of the API gives again.
+             */
+            String key();
+        }
+<%_ } _%>
 <%_ if (authenticationTypeOauth2) { _%>
 
         OAuth2 oauth2();

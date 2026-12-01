@@ -1,3 +1,4 @@
+import { createHmac, hkdfSync, randomBytes } from 'node:crypto';
 import os from 'os';
 
 import chalk from 'chalk';
@@ -34,6 +35,13 @@ export default class extends BaseApplicationGenerator {
                 if (authenticationType === 'session' && (applicationType !== 'monolith' || databaseType === 'no')) {
                     // The session of the server logs in the users of the database, in the application serving the client
                     throw new Error('The authentication type session needs a monolith with a database (sql or mongodb).');
+                }
+                if (
+                    !this.jhipsterConfig.csrfKey &&
+                    (authenticationType === 'session' || (authenticationType === 'oauth2' && applicationType !== 'microservice'))
+                ) {
+                    // The key of the signed CSRF tokens, drawn once and kept, like the key of the remember-me logins
+                    this.jhipsterConfig.csrfKey = createCsrfKey(this.options.reproducibleSecrets && this.jhipsterConfig.creationTimestamp);
                 }
             },
         });
@@ -220,4 +228,18 @@ export default class extends BaseApplicationGenerator {
             },
         });
     }
+}
+
+/**
+ * A key of 50 random bytes in hex, or, given a seed (the creation timestamp of a project generated with reproducible
+ * secrets), derived from it as JHipster derives its own secrets: HKDF-SHA512 of the seed, then HMAC-SHA512 in counter
+ * mode.
+ */
+function createCsrfKey(seed) {
+    if (!seed) {
+        return randomBytes(50).toString('hex');
+    }
+    const key = Buffer.from(hkdfSync('sha512', String(seed), 'jhipster', 'csrfKey', 64));
+    const block = Buffer.alloc(4);
+    return createHmac('sha512', key).update(block).digest().subarray(0, 50).toString('hex');
 }

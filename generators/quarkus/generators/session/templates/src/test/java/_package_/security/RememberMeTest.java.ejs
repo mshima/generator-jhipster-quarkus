@@ -220,6 +220,7 @@ public class RememberMeTest {
     @Test
     public void withoutUserAgent() throws Exception {
         String form = "username=" + LOGIN + "&password=" + PASSWORD + "&remember-me=true";
+        String csrf = SessionTestUtil.csrf();
         String response;
         try (Socket socket = new Socket(base.getHost(), base.getPort())) {
             OutputStream output = socket.getOutputStream();
@@ -227,7 +228,11 @@ public class RememberMeTest {
                 (
                     "POST /api/authentication HTTP/1.1\r\nHost: " +
                     base.getHost() +
-                    "\r\nContent-Type: application/x-www-form-urlencoded\r\nCookie: XSRF-TOKEN=t\r\nX-XSRF-TOKEN: t\r\nContent-Length: " +
+                    "\r\nContent-Type: application/x-www-form-urlencoded\r\nCookie: XSRF-TOKEN=" +
+                    csrf +
+                    "\r\nX-XSRF-TOKEN: " +
+                    csrf +
+                    "\r\nContent-Length: " +
                     form.length() +
                     "\r\nConnection: close\r\n\r\n" +
                     form

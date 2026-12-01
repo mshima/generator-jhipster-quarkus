@@ -18,12 +18,12 @@
 -%>
 package <%= packageName %>.security;
 
-import static <%= packageName %>.SessionTestUtil.CSRF;
 import static <%= packageName %>.SessionTestUtil.CSRF_COOKIE;
 import static <%= packageName %>.SessionTestUtil.CSRF_HEADER;
 import static <%= packageName %>.SessionTestUtil.PASSWORD;
 import static <%= packageName %>.SessionTestUtil.SESSION;
 import static <%= packageName %>.SessionTestUtil.cookieValue;
+import static <%= packageName %>.SessionTestUtil.csrf;
 import static <%= packageName %>.SessionTestUtil.setCookie;
 import static <%= packageName %>.SessionTestUtil.withCsrf;
 import static io.restassured.RestAssured.given;
@@ -41,9 +41,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * Tests of the CSRF check of the session ({@link CsrfFilter}): the cookie {@code XSRF-TOKEN} echoed in the header
- * {@code X-XSRF-TOKEN}, on every change, the login and the changes of an anonymous user included, refused with
- * {@code 403} and no body.
+ * Tests of the CSRF check of the session ({@link CsrfFilter}): the header {@code X-XSRF-TOKEN} on every change, the
+ * login and the changes of an anonymous user included, refused with {@code 403} and no body. A session's change echoes
+ * the token of its session; a change without session echoes a token the application signed, in the cookie
+ * {@code XSRF-TOKEN} and the header.
  */
 @QuarkusTest
 public class CsrfTest {
@@ -93,12 +94,90 @@ public class CsrfTest {
     @Test
     public void theLoginIsChecked() {
         assertRefused(loginRequest().post("/api/authentication"), "without the token");
-        assertRefused(loginRequest().cookie(CSRF_COOKIE, CSRF).header(CSRF_HEADER, "wrong").post("/api/authentication"), "a wrong header");
-        assertRefused(loginRequest().header(CSRF_HEADER, CSRF).post("/api/authentication"), "the header only");
-        assertRefused(loginRequest().cookie(CSRF_COOKIE, CSRF).post("/api/authentication"), "the cookie only");
-        assertThat(loginRequest().cookie(CSRF_COOKIE, CSRF).header(CSRF_HEADER, CSRF).post("/api/authentication").statusCode()).isEqualTo(
+        assertRefused(loginRequest().cookie(CSRF_COOKIE, csrf()).header(CSRF_HEADER, "wrong").post("/api/authentication"), "a wrong header");
+        assertRefused(loginRequest().header(CSRF_HEADER, csrf()).post("/api/authentication"), "the header only");
+        assertRefused(loginRequest().cookie(CSRF_COOKIE, csrf()).post("/api/authentication"), "the cookie only");
+        assertThat(loginRequest().cookie(CSRF_COOKIE, csrf()).header(CSRF_HEADER, csrf()).post("/api/authentication").statusCode()).isEqualTo(
             200
         );
+    }
+
+    @Test
+    public void aTokenTheApplicationDidNotSignIsRefused() {
+        // A cookie set by another site of the domain, which the page echoes in the header
+        String signature = csrf().substring(csrf().indexOf('.'));
+        for (String forged : new String[] { "forged", "forged" + signature, csrf() + "x", "." + csrf(), csrf() + "." }) {
+            assertRefused(loginRequest().cookie(CSRF_COOKIE, forged).header(CSRF_HEADER, forged).post("/api/authentication"), forged);
+        }
+        // Nor two signed tokens that differ
+        String other = cookieValue(given().get("/api/account"), CSRF_COOKIE);
+        assertThat(other).isNotEqualTo(csrf());
+        assertRefused(loginRequest().cookie(CSRF_COOKIE, csrf()).header(CSRF_HEADER, other).post("/api/authentication"), "two tokens");
+        assertThat(loginRequest().cookie(CSRF_COOKIE, other).header(CSRF_HEADER, other).post("/api/authentication").statusCode()).isEqualTo(
+            200
+        );
+    }
+
+    @Test
+    public void anUnsignedCookieGetsASignedToken() {
+        String token = cookieValue(given().cookie(CSRF_COOKIE, "forged").get("/api/account"), CSRF_COOKIE);
+
+        assertThat(token).isNotEqualTo("forged").contains(".");
+        assertThat(
+            given().cookie(CSRF_COOKIE, token).header(CSRF_HEADER, token).contentType("application/json").body("{}").post("/api/register").statusCode()
+        ).isEqualTo(400);
+    }
+
+    @Test
+    public void aSessionTakesTheTokenOfItsSessionOnly() {
+        String session = SessionTestUtil.session(LOGIN);
+        String other = SessionTestUtil.session(LOGIN);
+        String token = csrf(session);
+        assertThat(token).isNotEqualTo(csrf(other));
+
+        assertRefused(
+            given().cookie(SESSION, session).cookie(CSRF_COOKIE, csrf(other)).header(CSRF_HEADER, csrf(other)).post("/api/logout"),
+            "the token of another session"
+        );
+        assertRefused(
+            given().cookie(SESSION, session).cookie(CSRF_COOKIE, csrf()).header(CSRF_HEADER, csrf()).post("/api/logout"),
+            "a token without session"
+        );
+        assertRefused(
+            given().cookie(SESSION, session).cookie(CSRF_COOKIE, "forged").header(CSRF_HEADER, "forged").post("/api/logout"),
+            "a forged token"
+        );
+        assertThat(
+            given().cookie(SESSION, session).cookie(CSRF_COOKIE, token).header(CSRF_HEADER, token).post("/api/logout").statusCode()
+        ).isEqualTo(200);
+    }
+
+    @Test
+    public void theTokenBeforeTheLoginFailsAfterIt() {
+        Response login = loginRequest().cookie(CSRF_COOKIE, csrf()).header(CSRF_HEADER, csrf()).post("/api/authentication");
+        String session = cookieValue(login, SESSION);
+
+        assertThat(cookieValue(login, CSRF_COOKIE)).isEqualTo(csrf(session)).isNotEqualTo(csrf());
+        assertRefused(
+            given().cookie(SESSION, session).cookie(CSRF_COOKIE, csrf()).header(CSRF_HEADER, csrf()).post("/api/logout"),
+            "the token before the login"
+        );
+        // Its session ended, a session's token is no token without session
+        String token = csrf(session);
+        assertThat(
+            given().cookie(SESSION, session).cookie(CSRF_COOKIE, token).header(CSRF_HEADER, token).post("/api/logout").statusCode()
+        ).isEqualTo(200);
+        assertRefused(given().cookie(CSRF_COOKIE, token).header(CSRF_HEADER, token).post("/api/logout"), "the token of an ended session");
+    }
+
+    @Test
+    public void anAnswerOfTheApiGivesTheTokenOfTheSession() {
+        String session = SessionTestUtil.session(LOGIN);
+
+        assertThat(cookieValue(given().cookie(SESSION, session).cookie(CSRF_COOKIE, csrf()).get("/api/account"), CSRF_COOKIE)).isEqualTo(
+            csrf(session)
+        );
+        assertThat(setCookie(given().cookie(SESSION, session).cookie(CSRF_COOKIE, csrf(session)).get("/api/account"), CSRF_COOKIE)).isEmpty();
     }
 
     @Test

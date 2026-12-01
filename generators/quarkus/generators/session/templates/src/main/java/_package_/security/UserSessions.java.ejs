@@ -37,9 +37,10 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The sessions of the server, by their identifier and by the login of their user. A session keeps the user and the
- * authorities it started with; it ends after a time without a request ({@code jhipster.security.session.timeout}),
- * after a time since its login whatever its requests ({@code jhipster.security.session.absolute-timeout}), at the
- * logout, at a new login of its browser, and when the user's password, activation, login or authorities change.
+ * authorities it started with, and its CSRF token ({@link CsrfFilter}); it ends after a time without a request
+ * ({@code jhipster.security.session.timeout}), after a time since its login whatever its requests
+ * ({@code jhipster.security.session.absolute-timeout}), at the logout, at a new login of its browser, and when the
+ * user's password, activation, login or authorities change.
  * <p>
  * The sessions are kept in memory, by one instance of the application: instances sharing the users must share them
  * too.
@@ -71,19 +72,21 @@ public class UserSessions {
         this.absoluteTimeout = jHipsterProperties.security().session().absoluteTimeout();
     }
 
-    /** A session: its user, the authorities it started with, its start and its last request. */
+    /** A session: its user, the authorities it started with, its CSRF token, its start and its last request. */
     public static final class UserSession {
 
         private final String id;
         private final String login;
         private final Set<String> authorities;
+        private final String csrfToken;
         private final Instant created;
         private volatile Instant lastAccess;
 
-        UserSession(String id, String login, Set<String> authorities, Instant now) {
+        UserSession(String id, String login, Set<String> authorities, String csrfToken, Instant now) {
             this.id = id;
             this.login = login;
             this.authorities = Set.copyOf(authorities);
+            this.csrfToken = csrfToken;
             this.created = now;
             this.lastAccess = now;
         }
@@ -99,24 +102,27 @@ public class UserSessions {
         public Set<String> authorities() {
             return authorities;
         }
+
+        /** The CSRF token of the session, the value of the cookie {@code XSRF-TOKEN} its changes echo. */
+        public String csrfToken() {
+            return csrfToken;
+        }
     }
 
     /**
-     * Opens a session.
+     * Opens a session, with a new CSRF token.
      *
-     * @return its identifier, the value of its cookie.
+     * @return the session, whose identifier is the value of its cookie.
      */
-    public String open(String login, Set<String> authorities) {
+    public UserSession open(String login, Set<String> authorities) {
         removeExpired();
-        byte[] bytes = new byte[ID_BYTES];
-        random.nextBytes(bytes);
-        String id = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-        String key = key(login);
+        String id = randomText();
+        UserSession session = new UserSession(id, login, authorities, randomText(), clock.instant());
         synchronized (sessionsByLogin) {
-            sessions.put(id, new UserSession(id, login, authorities, clock.instant()));
-            sessionsByLogin.computeIfAbsent(key, ignored -> ConcurrentHashMap.newKeySet()).add(id);
+            sessions.put(id, session);
+            sessionsByLogin.computeIfAbsent(key(login), ignored -> ConcurrentHashMap.newKeySet()).add(id);
         }
-        return id;
+        return session;
     }
 
     /**
@@ -125,16 +131,25 @@ public class UserSessions {
      * @return the session, empty when it ended or never was.
      */
     public Optional<UserSession> find(String id) {
+        Optional<UserSession> session = peek(id);
+        session.ifPresent(open -> open.lastAccess = clock.instant());
+        return session;
+    }
+
+    /**
+     * The open session of an identifier, its last request unchanged.
+     *
+     * @return the session, empty when it ended or never was.
+     */
+    public Optional<UserSession> peek(String id) {
         UserSession session = id == null ? null : sessions.get(id);
         if (session == null) {
             return Optional.empty();
         }
-        Instant now = clock.instant();
-        if (isExpired(session, now)) {
+        if (isExpired(session, clock.instant())) {
             end(id);
             return Optional.empty();
         }
-        session.lastAccess = now;
         return Optional.of(session);
     }
 
@@ -222,6 +237,13 @@ public class UserSessions {
             .map(UserSession::id)
             .toList()
             .forEach(this::end);
+    }
+
+    /** 32 random bytes in base64url: an identifier or a token nobody guesses. */
+    private String randomText() {
+        byte[] bytes = new byte[ID_BYTES];
+        random.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
     private static String key(String login) {

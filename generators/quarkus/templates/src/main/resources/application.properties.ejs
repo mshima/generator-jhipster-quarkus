@@ -125,9 +125,10 @@ quarkus.http.auth.basic=false
 # jhipster.security.session.absolute-timeout since its login whatever its requests (a remember-me login then opens a new
 # one), at the logout, and when the password, the activation, the login or the authorities of its user change. The
 # sessions are kept in memory, by one instance: instances sharing the users must share them too. Each change carries
-# the CSRF token, the cookie XSRF-TOKEN echoed in the header X-XSRF-TOKEN. The remember-me logins are kept in the
-# database, hashed with the key jhipster.security.remember-me.key (in application-secret-samples.properties in
-# development): the application does not start without it.
+# the CSRF token in the header X-XSRF-TOKEN, given in the cookie XSRF-TOKEN: the token of the session, which the
+# session keeps, or before the login a token signed with the key jhipster.security.csrf.key. The remember-me logins are
+# kept in the database, hashed with the key jhipster.security.remember-me.key. Both keys are in
+# application-secret-samples.properties in development: the application does not start without them.
 quarkus.http.auth.basic=false
 jhipster.security.session.timeout=PT30M
 jhipster.security.session.absolute-timeout=PT8H
@@ -225,7 +226,10 @@ jhipster.security.oauth2.audience=account,api://default
 quarkus.oidc.application-type=service
   <%_ } else { _%>
 # The login of the browser through the provider (authorization code flow, the session in a cookie) and the bearer
-# tokens of the API; the secret of the client in application-secret-samples.properties
+# tokens of the API; the secret of the client in application-secret-samples.properties. A change with the cookie of the
+# login carries the CSRF token in the header X-XSRF-TOKEN, given in the cookie XSRF-TOKEN, signed with the key
+# jhipster.security.csrf.key (in application-secret-samples.properties in development; the application does not start
+# without it) over the cookie of the login
 quarkus.oidc.application-type=hybrid
 quarkus.oidc.client-id=web_app
 quarkus.oidc.authentication.scopes=profile,address,email,phone,offline_access

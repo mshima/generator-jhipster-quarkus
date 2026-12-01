@@ -37,8 +37,8 @@ import java.util.Set;
 /**
  * The authentication of a request by its session: the cookie {@code JSESSIONID} holds the identifier of an open
  * session ({@link UserSessions}). Without one, a request of the API with the cookie of a remember-me login logs its
- * user in again ({@link RememberMeService}), in a new session whose cookie the answer gives with the new value of the
- * remember-me cookie. Anything else is anonymous: a bearer token is not a credential of the application, and is
+ * user in again ({@link RememberMeService}), in a new session whose cookie and CSRF token the answer gives with the new
+ * value of the remember-me cookie. Anything else is anonymous: a bearer token is not a credential of the application, and is
  * ignored.
  */
 @ApplicationScoped
@@ -78,11 +78,17 @@ public class SessionAuthenticationMechanism implements HttpAuthenticationMechani
             });
     }
 
-    /** The session of a remember-me login, its cookie and the new value of the remember-me cookie given by the answer. */
+    /**
+     * The session of a remember-me login, its cookie, its CSRF token and the new value of the remember-me cookie given by
+     * the answer.
+     */
     private SecurityIdentity openSession(RoutingContext context, SecurityIdentity identity) {
         HttpServerRequest request = context.request();
-        String sessionId = userSessions.open(identity.getPrincipal().getName(), identity.getRoles());
+        UserSessions.UserSession session = userSessions.open(identity.getPrincipal().getName(), identity.getRoles());
+        String sessionId = session.id();
         addCookie(context, SessionCookies.of(request, SessionCookies.SESSION, sessionId, null, true));
+        addCookie(context, CsrfFilter.tokenCookie(request, session.csrfToken()));
+        context.put(CsrfFilter.TOKEN_GIVEN, Boolean.TRUE);
         String rememberMeCookie = identity.getAttribute(SessionIdentityProvider.REMEMBER_ME_COOKIE_ATTRIBUTE);
         addCookie(
             context,

@@ -44,9 +44,10 @@ import org.slf4j.LoggerFactory;
  * The login of a form and the logout of the session of the server.
  * <p>
  * The login keeps the user in a new session, whose cookie {@code JSESSIONID} (HttpOnly) authenticates the next
- * requests: the session of the request before the login ends, its identifier no longer valid. Asked for, the login is
- * remembered too ({@link RememberMeService}), by a cookie of its own. Every change, the login and the logout included,
- * carries the CSRF token ({@link CsrfFilter}).
+ * requests: the session of the request before the login ends, its identifier and its CSRF token no longer valid; the
+ * new session has a CSRF token of its own, which the answer gives. Asked for, the login is remembered too
+ * ({@link RememberMeService}), by a cookie of its own. Every change, the login and the logout included, carries the
+ * CSRF token ({@link CsrfFilter}).
  */
 @Path("/api")
 @ApplicationScoped
@@ -76,7 +77,7 @@ public class AuthenticationResource {
      *
      * @param request the HTTP request.
      * @param body the form.
-     * @return {@code 200 (OK)} with the cookie of a new session and a new CSRF token (and the cookie of the remember-me
+     * @return {@code 200 (OK)} with the cookie of a new session and its CSRF token (and the cookie of the remember-me
      * login, asked for), or {@code 401 (Unauthorized)} without body when the credentials are not those of an activated
      * user or are not sent as a form.
      */
@@ -101,10 +102,10 @@ public class AuthenticationResource {
         // The session of the request before the login ends: a new one, with a new identifier
         SessionCookies.value(request, SessionCookies.SESSION).ifPresent(userSessions::end);
         String login = identity.getPrincipal().getName();
-        String sessionId = userSessions.open(login, identity.getRoles());
+        UserSessions.UserSession session = userSessions.open(login, identity.getRoles());
         Response.ResponseBuilder response = Response.ok()
-            .header("Set-Cookie", SessionCookies.of(request, SessionCookies.SESSION, sessionId, null, true))
-            .header("Set-Cookie", CsrfFilter.newToken(request));
+            .header("Set-Cookie", SessionCookies.of(request, SessionCookies.SESSION, session.id(), null, true))
+            .header("Set-Cookie", CsrfFilter.tokenCookie(request, session.csrfToken()));
         if (RememberMeService.isRequested(form.get(SessionCookies.REMEMBER_ME))) {
             String rememberMe = rememberMeService.loginSuccess(login, RememberMeService.Client.of(request));
             response.header(

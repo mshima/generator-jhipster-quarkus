@@ -22,12 +22,14 @@ import static io.restassured.RestAssured.given;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import <%= packageName %>.domain.User;
+import <%= packageName %>.security.UserSessions;
 import <%= packageName %>.service.UserService;
 import <%= packageName %>.service.dto.AdminUserDTO;
 import io.quarkus.arc.Arc;
 import io.restassured.RestAssured;
 import io.restassured.response.Response;
 import io.restassured.specification.RequestSpecification;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -49,24 +51,37 @@ public final class SessionTestUtil {
     /** The password of the users of the tests. */
     public static final String PASSWORD = "password";
 
-    /** A CSRF token, as a client got it from the application. */
-    public static final String CSRF = "csrf-of-the-test";
-
     private SessionTestUtil() {}
 
     /** The requests of the test carry only what it gives them, the CSRF token of every test removed. */
     public static void withoutDefaultCsrf() {
-        RestAssured.requestSpecification = null;
+        RestAssured.replaceFiltersWith(new ArrayList<>());
     }
 
-    /** A request with the CSRF token. */
+    /** A CSRF token without session, as a client got it from the application. */
+    public static String csrf() {
+        return CsrfTestCallback.token();
+    }
+
+    /** A request with the CSRF token without session. */
     public static RequestSpecification withCsrf() {
-        return given().cookie(CSRF_COOKIE, CSRF).header(CSRF_HEADER, CSRF);
+        return given().cookie(CSRF_COOKIE, csrf()).header(CSRF_HEADER, csrf());
     }
 
-    /** A request of a session, with the CSRF token. */
+    /** The CSRF token of a session, the one without session when the session is not open. */
+    public static String csrf(String session) {
+        return Arc.container()
+            .instance(UserSessions.class)
+            .get()
+            .peek(session)
+            .map(UserSessions.UserSession::csrfToken)
+            .orElseGet(SessionTestUtil::csrf);
+    }
+
+    /** A request of a session, with its CSRF token. */
     public static RequestSpecification withSession(String session) {
-        return withCsrf().cookie(SESSION, session);
+        String token = csrf(session);
+        return given().cookie(SESSION, session).cookie(CSRF_COOKIE, token).header(CSRF_HEADER, token);
     }
 
     /** The login of a form, with the CSRF token. */

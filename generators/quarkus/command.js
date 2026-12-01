@@ -26,6 +26,20 @@ export default asCommand({
         },
         jwtSecretKey,
         rememberMeKey,
+        csrfKey: {
+            description: 'The key of the signature of the CSRF tokens not kept by a session (session, and OAuth2 outside a microservice)',
+            cli: {
+                type: String,
+                hide: true,
+            },
+            jdl: {
+                type: 'string',
+                tokenType: 'STRING',
+                tokenValuePattern: /^\S+$/,
+                quoted: true,
+            },
+            scope: 'storage',
+        },
         authenticationType: {
             ...springBootCommand.configs.authenticationType,
             description: 'Provide authentication type for the application when skipping server side generation',

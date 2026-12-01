@@ -18,22 +18,46 @@
 -%>
 package <%= packageName %>;
 
+import <%= packageName %>.security.CsrfFilter;
+import io.quarkus.arc.Arc;
 import io.quarkus.test.junit.callback.QuarkusTestBeforeEachCallback;
 import io.quarkus.test.junit.callback.QuarkusTestMethodContext;
 import io.restassured.RestAssured;
-import io.restassured.builder.RequestSpecBuilder;
+import io.restassured.filter.Filter;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Every request of the tests carries a CSRF token, the cookie {@code XSRF-TOKEN} echoed in the header
- * {@code X-XSRF-TOKEN}, as the clients of the application send it: the tests of the CSRF check set their own requests.
+ * {@code X-XSRF-TOKEN}, as the clients of the application send it before the login: a token the application signed.
+ * A request that gives its own token (a request of a session gives the token of its session) keeps it; the tests of the
+ * CSRF check set their own requests.
  */
 public class CsrfTestCallback implements QuarkusTestBeforeEachCallback {
 
-    /** The CSRF token of the tests. */
-    public static final String TOKEN = "test-csrf-token";
+    private static volatile String token;
+
+    /** The CSRF token of the tests without session, signed by the application as its answers give it. */
+    public static String token() {
+        if (token == null) {
+            token = Arc.container().instance(CsrfFilter.class).get().newToken();
+        }
+        return token;
+    }
+
+    /** Gives the token to a request without one. */
+    private static final Filter CSRF = (request, response, filterContext) -> {
+        if (!request.getHeaders().hasHeaderWithName(CsrfFilter.HEADER_NAME)) {
+            request.header(CsrfFilter.HEADER_NAME, token());
+        }
+        if (!request.getCookies().hasCookieWithName(CsrfFilter.COOKIE_NAME)) {
+            request.cookie(CsrfFilter.COOKIE_NAME, token());
+        }
+        return filterContext.next(request, response);
+    };
 
     @Override
     public void beforeEach(QuarkusTestMethodContext context) {
-        RestAssured.requestSpecification = new RequestSpecBuilder().addCookie("XSRF-TOKEN", TOKEN).addHeader("X-XSRF-TOKEN", TOKEN).build();
+        RestAssured.replaceFiltersWith(new ArrayList<>(List.of(CSRF)));
     }
 }

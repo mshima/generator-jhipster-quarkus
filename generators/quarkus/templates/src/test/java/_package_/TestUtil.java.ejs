@@ -72,15 +72,16 @@ public final class TestUtil {
      * exist.
      */
     public static String token(String login, String... authorities) {
-        return Arc.container().instance(UserSessions.class).get().open(login, Set.of(authorities));
+        return Arc.container().instance(UserSessions.class).get().open(login, Set.of(authorities)).id();
     }
 
-    /** A request of a user with these authorities: its session, and its CSRF token. */
+    /** A request of a user with these authorities: its session, and the CSRF token of the session. */
     public static RequestSpecification as(String login, String... authorities) {
+        UserSessions.UserSession session = Arc.container().instance(UserSessions.class).get().open(login, Set.of(authorities));
         return given()
-            .cookie("JSESSIONID", token(login, authorities))
-            .cookie("XSRF-TOKEN", CsrfTestCallback.TOKEN)
-            .header("X-XSRF-TOKEN", CsrfTestCallback.TOKEN);
+            .cookie("JSESSIONID", session.id())
+            .cookie("XSRF-TOKEN", session.csrfToken())
+            .header("X-XSRF-TOKEN", session.csrfToken());
     }
 <%_ } else { _%>
     /**
