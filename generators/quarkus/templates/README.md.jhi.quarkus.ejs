@@ -249,19 +249,22 @@ To build the final jar and optimize the <%= baseName %> application for producti
 ./mvnw -Pprod clean package
 <%_ } _%>
 <%_ if (buildToolGradle) { _%>
-./gradlew -Pprod clean bootJar
+./gradlew -Pprod clean build
 <%_ } _%>
 ```
 
 <%_ if (!skipClient) { _%>
 This will concatenate and minify the client CSS and JavaScript files. It will also modify `index.html` so it references these new files.
 <%_ } _%>
-To ensure everything worked, run:
+To ensure everything worked, run it with the sample secrets of the profile `secret-samples` (production gives its own):
 
 ```
 <%_ if (buildToolMaven) { _%>
-    java -jar target/quarkus-app/*.jar<% } %><% if (buildTool === 'gradle') { %>
-    java -jar build/libs/quarkus-app/*.jar<% } %>
+java -Dquarkus.profile=prod,secret-samples -jar target/quarkus-app/quarkus-run.jar
+<%_ } _%>
+<%_ if (buildToolGradle) { _%>
+java -Dquarkus.profile=prod,secret-samples -jar build/quarkus-app/quarkus-run.jar
+<%_ } _%>
 ```
 
 <% if (!skipClient) { %>Then navigate to [http://localhost:<%= serverPort %>](http://localhost:<%= serverPort %>) in your browser.
