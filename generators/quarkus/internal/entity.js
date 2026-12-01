@@ -177,3 +177,23 @@ export const readOnlyRelationships = (content, relationships, file, extraAnnotat
     }
     return content;
 };
+
+/**
+ * Leaves each relationship out of the JSON of an entity, as rendered: neither read from a body nor written in an
+ * answer. The side of a one-to-one relationship that does not own it is loaded lazily by the enhancement of its class,
+ * which no answer could write after its transaction; the contract lets an answer leave out a relationship it does not
+ * write. Throws when the declaration is not found.
+ */
+export const ignoredRelationships = (content, relationships, file) => {
+    for (const { propertyName } of relationships) {
+        const pattern = new RegExp(`\\n([ \\t]*)(private\\s+\\w+\\s+${propertyName}\\s*[;=])`);
+        if (!pattern.test(content)) {
+            throw new Error(`The declaration of ${propertyName} was not found in ${file}`);
+        }
+        content = content.replace(pattern, '\n$1@JsonIgnore\n$1$2');
+    }
+    if (relationships.length > 0 && !content.includes('import com.fasterxml.jackson.annotation.JsonIgnore;')) {
+        content = content.replace(/\nimport /, '\nimport com.fasterxml.jackson.annotation.JsonIgnore;\nimport ');
+    }
+    return content;
+};

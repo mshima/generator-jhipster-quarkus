@@ -66,38 +66,40 @@ public class MailServiceTest {
     void should_containsActivationInfosWhenCallSendActivationEmail() {
         User user = user();
 
-        mailService.sendActivationEmail(user);
+        mailService.sendActivationEmail(user).toCompletableFuture().join();
 
         List<MailMessage> sent = mailbox.getMailMessagesSentTo(user.getEmail());
         assertThat(sent).hasSize(1);
         MailMessage actual = sent.get(0);
         assertThat(actual.getHtml()).contains("Your JHipster account has been created, please click on the URL below to activate it:");
-        assertThat(actual.getSubject()).isEqualTo("jhipsterSampleApplication account activation is required");
+        assertThat(actual.getSubject()).isEqualTo("<%= baseName %> account activation is required");
     }
 
     @Test
     void should_containsActivationInfosWhenCallSendCreationEmail() {
         User user = user();
 
-        mailService.sendCreationEmail(user);
+        mailService.sendCreationEmail(user).toCompletableFuture().join();
 
         List<MailMessage> sent = mailbox.getMailMessagesSentTo(user.getEmail());
         assertThat(sent).hasSize(1);
         MailMessage actual = sent.get(0);
         assertThat(actual.getHtml()).contains("Your JHipster account has been created, please click on the URL below to access it:");
-        assertThat(actual.getSubject()).isEqualTo("jhipsterSampleApplication account activation is required");
+        assertThat(actual.getSubject()).isEqualTo("<%= baseName %> account activation is required");
     }
 
     @Test
     void should_containsResetInfosWhenCallSendPasswordResetMail() {
         User user = user();
 
-        mailService.sendPasswordResetMail(user);
+        mailService.sendPasswordResetMail(user).toCompletableFuture().join();
 
         List<MailMessage> sent = mailbox.getMailMessagesSentTo(user.getEmail());
         assertThat(sent).hasSize(1);
         MailMessage actual = sent.get(0);
-        assertThat(actual.getHtml()).contains("For your JHipster account a password reset was requested, please click on the URL below to reset it:");
-        assertThat(actual.getSubject()).isEqualTo("jhipsterSampleApplication password reset");
+        assertThat(actual.getHtml()).contains(
+            "For your JHipster account a password reset was requested, please click on the URL below to reset it:"
+        );
+        assertThat(actual.getSubject()).isEqualTo("<%= baseName %> password reset");
     }
 }

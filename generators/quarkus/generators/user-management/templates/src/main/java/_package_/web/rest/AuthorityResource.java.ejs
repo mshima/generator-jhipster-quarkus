@@ -16,6 +16,11 @@
  See the License for the specific language governing permissions and
  limitations under the License.
 -%>
+<%_ const writeAuthorities = locals.quarkusAuthorityWriteAuthorities ?? ['ROLE_ADMIN'];
+    const readAuthorities = locals.quarkusAuthorityReadAuthorities ?? writeAuthorities;
+    const constantOf = name => (name === 'ROLE_ADMIN' ? 'AuthoritiesConstants.ADMIN' : name === 'ROLE_USER' ? 'AuthoritiesConstants.USER' : `"${name}"`);
+    const rolesAllowed = names => `@RolesAllowed(${names.length === 1 ? constantOf(names[0]) : `{ ${names.map(constantOf).join(', ')} }`})`;
+_%>
 package <%= packageName %>.web.rest;
 
 import <%= packageName %>.domain.Authority;
@@ -42,11 +47,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The authorities, for the administration.
+ * The authorities: the administrator writes them, and reads them with the read authorities of the entity Authority.
  */
 @Path("/api/authorities")
 @ApplicationScoped
-@RolesAllowed(AuthoritiesConstants.ADMIN)
+<%- rolesAllowed(writeAuthorities) %>
 public class AuthorityResource {
 
     private static final Logger LOG = LoggerFactory.getLogger(AuthorityResource.class);
@@ -78,6 +83,9 @@ public class AuthorityResource {
     public Response createAuthority(@Valid Authority authority) {
         LOG.debug("REST request to save Authority : {}", authority);
         UnreadableBodyException.required(authority);
+        if (!RequestIds.isPathSegment(authority.getName())) {
+            throw new BadRequestAlertException("The name does not fit in a URL", ENTITY_NAME, "idinvalid");
+        }
         if (authorityRepository.existsById(authority.getName())) {
             throw new BadRequestAlertException("authority already exists", ENTITY_NAME, "idexists");
         }
@@ -95,6 +103,7 @@ public class AuthorityResource {
      * @return {@code 200 (OK)} with the authorities.
      */
     @GET
+    <%- rolesAllowed(readAuthorities) %>
     @Produces(MediaType.APPLICATION_JSON)
     public List<Authority> getAllAuthorities() {
         LOG.debug("REST request to get all Authorities");
@@ -108,6 +117,7 @@ public class AuthorityResource {
      * @return {@code 200 (OK)} with the authority, or {@code 404 (Not Found)}.
      */
     @GET
+    <%- rolesAllowed(readAuthorities) %>
     @Path("/{id}")
     @Produces(MediaType.APPLICATION_JSON)
     public Response getAuthority(@PathParam("id") String id) {

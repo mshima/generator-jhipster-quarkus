@@ -21,7 +21,7 @@ import { createNeedleCallback } from 'generator-jhipster/generators/base-core/su
 import { javaMainPackageTemplatesBlock } from 'generator-jhipster/generators/java/support';
 
 import { CACHE_EXPIRE_AFTER_WRITE, CACHE_MAXIMUM_SIZE } from '../../../constants.js';
-import { notPersistableRelationships, readOnlyRelationships } from '../../internal/entity.js';
+import { ignoredRelationships, notPersistableRelationships, readOnlyRelationships } from '../../internal/entity.js';
 
 /**
  * The persistence of an entity in a SQL database: the sections of its class (written by the domain of JHipster) with
@@ -96,7 +96,7 @@ export default class extends BaseApplicationGenerator {
                                 'config/hibernate/JHipsterCompatibleImplicitNamingStrategy.java',
                                 'config/hibernate/JHipsterCompatiblePhysicalNamingStrategy.java',
                                 'repository/EntityQueries.java',
-                                'service/criteria/EntityFilter.java',
+                                'web/util/EntityFilter.java',
                             ],
                         }),
                     ],
@@ -138,10 +138,13 @@ export default class extends BaseApplicationGenerator {
             relationshipsOfTheEntityClass({ application, entities }) {
                 // A relationship not marked persistable, the side that does not own it, is ignored in a body
                 for (const entity of entities.filter(entity => !entity.skipServer && !entity.builtIn)) {
-                    const readOnly = notPersistableRelationships(entity);
-                    if (readOnly.length === 0) continue;
+                    const notPersistable = notPersistableRelationships(entity);
+                    if (notPersistable.length === 0) continue;
+                    // The side of a one-to-one that does not own it is left out of the JSON, which could not load it
+                    const ignored = notPersistable.filter(relationship => relationship.relationshipType === 'one-to-one');
+                    const readOnly = notPersistable.filter(relationship => relationship.relationshipType !== 'one-to-one');
                     const file = `${application.srcMainJava}${entity.entityAbsoluteFolder}domain/${entity.persistClass}.java`;
-                    this.editFile(file, content => readOnlyRelationships(content, readOnly, file));
+                    this.editFile(file, content => ignoredRelationships(readOnlyRelationships(content, readOnly, file), ignored, file));
                 }
             },
             updateCacheConfiguration({ source, entities, application }) {

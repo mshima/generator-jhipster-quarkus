@@ -16,990 +16,403 @@
  See the License for the specific language governing permissions and
  limitations under the License.
 -%>
-package <%=packageName%>.web.rest;
+package <%= packageName %>.web.rest;
 
+import static <%= packageName %>.TestUtil.as;
+import static <%= packageName %>.TestUtil.asAdmin;
+import static <%= packageName %>.TestUtil.fieldErrors;
+import static <%= packageName %>.TestUtil.problem;
 import static io.restassured.RestAssured.given;
-import static io.restassured.config.ObjectMapperConfig.objectMapperConfig;
-import static jakarta.ws.rs.core.MediaType.APPLICATION_JSON;
-import static jakarta.ws.rs.core.MediaType.TEXT_PLAIN;
-import static jakarta.ws.rs.core.Response.Status.*;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.hamcrest.Matchers.*;
-import static org.junit.jupiter.api.Assertions.fail;
-<%_ if (databaseType === 'mongodb') { _%>
-import io.mongock.driver.mongodb.sync.v4.driver.MongoSync4Driver;
-import io.mongock.runner.standalone.MongockStandalone;
-import com.mongodb.client.MongoClient;
-<%_ } _%>
 
-import <%=packageName%>.TestUtil;
-import <%=packageName%>.config.Constants;
-import <%=packageName%>.domain.User;
-import <%=packageName%>.security.AuthoritiesConstants;
-import <%=packageName%>.security.RandomUtil;
-import <%=packageName%>.service.dto.PasswordChangeDTO;
-import <%=packageName%>.service.dto.AdminUserDTO;
-import <%=packageName%>.web.rest.vm.KeyAndPasswordVM;
-import <%=packageName%>.web.rest.vm.LoginVM;
-import <%=packageName%>.web.rest.vm.ManagedUserVM;
-<%_ if (databaseType === 'sql') { _%>
-import io.quarkus.liquibase.LiquibaseFactory;
-<%_ } _%>
-import io.vertx.ext.mail.MailMessage;
+import <%= packageName %>.TestUtil;
 import io.quarkus.mailer.MockMailbox;
 import io.quarkus.test.junit.QuarkusTest;
-import io.restassured.RestAssured;
-import io.restassured.specification.RequestSpecification;
-import java.util.Collections;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
-import java.util.regex.Pattern;
+import io.restassured.response.Response;
+import io.vertx.ext.mail.MailMessage;
 import jakarta.inject.Inject;
-import jakarta.ws.rs.core.HttpHeaders;
-import jakarta.ws.rs.core.MediaType;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.eclipse.microprofile.config.ConfigProvider;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
-<%_ if (databaseType === 'sql') { _%>
-import liquibase.Liquibase;
-<%_ } _%>
-import org.apache.commons.lang3.RandomStringUtils;
-import org.eclipse.microprofile.config.inject.ConfigProperty;
-import org.junit.jupiter.api.*;
-
+/**
+ * Tests of the account of a user ({@link AccountResource}): the registration, the activation, the account, the
+ * change and the reset of the password.
+ */
 @QuarkusTest
 public class AccountResourceTest {
 
-<%_ if (databaseType === 'sql') { _%>
-    @Inject
-    LiquibaseFactory liquibaseFactory;
-<%_ } else if (databaseType === 'mongodb') { _%>
-    @Inject
-    MongoClient mongoClient;
-
-    @ConfigProperty(name = "quarkus.mongodb.database")
-    String databaseName;
-<%_ } _%>
+    private final String applicationName = ConfigProvider.getConfig().getValue("application.name", String.class);
 
     @Inject
     MockMailbox mailbox;
 
-    @ConfigProperty(name = "application.getName()")
-    String applicationName;
-
     @BeforeEach
-    void init() {
+    public void clearTheMailbox() {
         mailbox.clear();
     }
 
-<%_ if (databaseType === 'sql') { _%>
-    @BeforeEach
-    public void databaseFixture() {
-        try (Liquibase liquibase = liquibaseFactory.createLiquibase()) {
-            liquibase.dropAll();
-            liquibase.validate();
-            liquibase.update(liquibaseFactory.createContexts(), liquibaseFactory.createLabels());
-        } catch (Exception e) {
-            e.printStackTrace();
+    @AfterEach
+    public void deleteTheUsersOfTheTest() {
+        TestUtil.deleteCreated();
+    }
+
+    /** The body of the registration of a user. */
+    private static Map<String, Object> registration(String login, String email, String password) {
+        Map<String, Object> user = new LinkedHashMap<>();
+        user.put("login", login);
+        user.put("password", password);
+        user.put("firstName", "Alice");
+        user.put("lastName", "Test");
+        user.put("email", email);
+        user.put("imageUrl", "http://placehold.it/50x50");
+        user.put("langKey", "en");
+        return user;
+    }
+
+    private static Response post(String path, Object body) {
+        return given().contentType("application/json").body(TestUtil.json(body)).post(path);
+    }
+
+    /** Registers a user, deleted after the test. */
+    private static Response register(Map<String, Object> user) {
+        Response response = post("/api/register", user);
+        if (response.statusCode() == 201) {
+            TestUtil.created("/api/admin/users", String.valueOf(user.get("login")).toLowerCase());
         }
-    }
-<%_ } else if (databaseType === 'mongodb') { _%>
-    @BeforeEach
-    public void databaseFixture() {
-        mongoClient.getDatabase(databaseName).drop();
-
-        MongockStandalone
-            .builder()
-            .setDriver(MongoSync4Driver.withDefaultLock(mongoClient, databaseName))
-            .addChangeLogsScanPackage("<%=packageName%>.config.dbmigrations")
-            .buildRunner()
-            .execute();
-    }
-<%_ } _%>
-
-    @BeforeAll
-    static void jsonMapper() {
-        RestAssured.config =
-            RestAssured.config().objectMapperConfig(objectMapperConfig().defaultObjectMapper(TestUtil.jsonbObjectMapper()));
+        return response;
     }
 
-    private void registerUser(ManagedUserVM user) {
-        //Registering user
-        given()
-            .contentType(APPLICATION_JSON)
-            .accept(APPLICATION_JSON)
-            .body(user)
-            .when()
-            .post("/api/register")
-            .then()
-            .statusCode(CREATED.getStatusCode());
-    }
-
-    private void activateUser(String email) {
-        List<MailMessage> sent = mailbox.getMailMessagesSentTo(email.toLowerCase());
-        MailMessage creationEmail = sent.get(sent.size() - 1); // get the last mail
-        var matcher = Pattern.compile(".*key=(\\w+).*", Pattern.MULTILINE).matcher(creationEmail.getHtml());
-
-        if (!matcher.find()) {
-            fail("No key found in activation mail");
+    /** The key of the link of the last mail to an address, sent without waiting. */
+    private String keyOfTheMailTo(String email) throws InterruptedException {
+        for (int attempt = 0; attempt < 100; attempt++) {
+            List<MailMessage> sent = mailbox.getMailMessagesSentTo(email);
+            if (!sent.isEmpty()) {
+                Matcher matcher = Pattern.compile("key=(\\w+)").matcher(sent.get(sent.size() - 1).getHtml());
+                assertThat(matcher.find()).as("a key in the mail").isTrue();
+                return matcher.group(1);
+            }
+            Thread.sleep(50);
         }
-
-        var key = matcher.group(1);
-
-        //Activating user
-        given().contentType(APPLICATION_JSON).accept(APPLICATION_JSON).when().get("/api/activate?key={key}", key);
+        throw new AssertionError("No mail to " + email);
     }
 
-    private String authenticateUser(String username, String password) {
-        //Authenticating user
-        var login = new LoginVM();
-        login.setUsername(username);
-        login.setPassword(password);
+    /** Registers and activates a user with a password, deleted after the test. */
+    private void registerAndActivate(String login, String password) throws InterruptedException {
+        assertThat(register(registration(login, login + "@example.com", password)).statusCode()).isEqualTo(201);
+        assertThat(
+            given()
+                .get("/api/activate?key=" + keyOfTheMailTo(login + "@example.com"))
+                .statusCode()
+        ).isEqualTo(200);
+    }
 
-        var token = given()
-            .body(login)
-            .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON)
-            .header(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON)
-            .when()
-            .post("/api/authenticate")
-            .then()
-            .statusCode(OK.getStatusCode())
-            .body("id_token", instanceOf(String.class))
-            .body("id_token", notNullValue())
-            .header(HttpHeaders.AUTHORIZATION, not(blankOrNullString()))
-            .extract()
-            .path("id_token");
+    private static Response authenticate(String login, String password) {
+        return post("/api/authenticate", Map.of("username", login, "password", password));
+    }
 
-        return (String) token;
+    private static void assertAccountResourceRequestInvalid(Response response) {
+        assertThat(response.statusCode()).as(response.asString()).isEqualTo(400);
+        assertThat(problem(response).get("title")).isEqualTo("Account resource request invalid");
+    }
+
+    private void assertUserManagementError(Response response, String type, String errorKey) {
+        assertThat(response.statusCode()).as(response.asString()).isEqualTo(400);
+        assertThat(problem(response).get("type")).isEqualTo("https://www.jhipster.tech/problem/" + type);
+        assertThat(problem(response).get("message")).isEqualTo(errorKey);
+        assertThat(problem(response).get("params")).isEqualTo("userManagement");
+        assertThat(problem(response)).doesNotContainKey("detail");
+        assertThat(response.header("X-" + applicationName + "-error")).isEqualTo(errorKey);
+        assertThat(response.header("X-" + applicationName + "-params")).isEqualTo("userManagement");
+    }
+
+    private static void assertInvalidPassword(Response response) {
+        assertThat(response.statusCode()).as(response.asString()).isEqualTo(400);
+        assertThat(problem(response).get("type")).isEqualTo("https://www.jhipster.tech/problem/invalid-password");
     }
 
     @Test
     public void testNonAuthenticatedUser() {
-        given().accept(MediaType.TEXT_PLAIN).get("/api/authenticate").then().statusCode(OK.getStatusCode()).body(is(emptyString()));
+        Response response = given().get("/api/account");
+
+        assertThat(response.statusCode()).isEqualTo(401);
+        assertThat(response.header("WWW-Authenticate")).startsWith("Bearer");
     }
 
-    @Test
-    public void testAuthenticatedUser() {
-        var user = new ManagedUserVM();
-        user.setLogin("test");
-        user.setEmail("test@example.com");
-        user.setPassword("test");
-
-        registerUser(user);
-        activateUser(user.getEmail());
-        var token = authenticateUser(user.getLogin(), user.getPassword());
-
-        given()
-            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-            .accept(MediaType.TEXT_PLAIN)
-            .get("/api/authenticate")
-            .then()
-            .statusCode(OK.getStatusCode())
-            .body(containsString("test"));
-    }
-    <%_ if (databaseType === 'mongodb') { _%>
-
-    @Test
-    public void testAuthenticatedUserWithEmail() {
-        var user = new ManagedUserVM();
-        user.setLogin("test");
-        user.setEmail("test@example.com");
-        user.setPassword("test");
-
-        registerUser(user);
-        activateUser(user.getEmail());
-        var token = authenticateUser(user.getEmail(), user.getPassword());
-
-        given()
-            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-            .accept(MediaType.TEXT_PLAIN)
-            .get("/api/authenticate")
-            .then()
-            .statusCode(OK.getStatusCode())
-            .body(containsString("test"));
-    }
-
-    <%_ } _%>
     @Test
     public void testGetExistingAccount() {
-        var user = new ManagedUserVM();
-        user.setLogin("test");
-        user.setPassword("test");
-        user.setFirstName("john");
-        user.setLastName("doe");
-        user.setEmail("john.doe@jhipster.com");
-        user.setImageUrl("http://placehold.it/50x50");
-        user.setLangKey("en");
+        Response response = asAdmin().get("/api/account");
 
-        registerUser(user);
-        activateUser(user.getEmail());
-        var token = authenticateUser(user.getLogin(), user.getPassword());
-
-        authenticateRequest(token)
-            .get("/api/account")
-            .then()
-            .statusCode(OK.getStatusCode())
-            .contentType(APPLICATION_JSON)
-            .body("login", is("test"))
-            .body("firstName", is(user.getFirstName()))
-            .body("lastName", is(user.getLastName()))
-            .body("email", is(user.getEmail()))
-            .body("imageUrl", is(user.getImageUrl()))
-            .body("langKey", is(user.getLangKey()))
-            .body("authorities", hasItems(AuthoritiesConstants.USER));
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.jsonPath().getString("login")).isEqualTo("admin");
+        assertThat(response.jsonPath().getString("email")).isEqualTo("admin@localhost");
+        assertThat(response.jsonPath().getBoolean("activated")).isTrue();
+        assertThat(response.jsonPath().getList("authorities", String.class)).containsExactlyInAnyOrder("ROLE_ADMIN", "ROLE_USER");
     }
 
     @Test
     public void testGetUnknownAccount() {
-        given().contentType(APPLICATION_JSON).accept(APPLICATION_JSON).get("/api/account").then().statusCode(UNAUTHORIZED.getStatusCode());
+        // A token of a user the database does not have
+        assertAccountResourceRequestInvalid(as("unknown-account", "ROLE_USER").get("/api/account"));
     }
 
     @Test
     public void testRegisterValid() {
-        var validUser = new ManagedUserVM();
-        validUser.setLogin("test-register-valid");
-        validUser.setPassword("password");
-        validUser.setFirstName("Alice");
-        validUser.setLastName("Test");
-        validUser.setEmail("test-register-valid@example.com");
-        validUser.setImageUrl("http://placehold.it/50x50");
-        validUser.setLangKey(Constants.DEFAULT_LANGUAGE);
-        validUser.setAuthorities(Collections.singleton(AuthoritiesConstants.USER));
+        Response response = register(registration("Test-Register-Valid", "Test-Register-Valid@Example.com", "password"));
 
-        authenticateRequest(TestUtil.getAdminToken())
-          .get("/api/admin/users/test-register-valid").then().statusCode(NOT_FOUND.getStatusCode());
+        assertThat(response.statusCode()).isEqualTo(201);
+        assertThat(response.asString()).isEmpty();
 
-        registerUser(validUser);
-
-        authenticateRequest(TestUtil.getAdminToken())
-          .get("/api/admin/users/{login}", validUser.getLogin()).then().statusCode(OK.getStatusCode());
+        // The login and the email are saved in lower case, the user not activated, created by system
+        Response user = asAdmin().get("/api/admin/users/test-register-valid");
+        assertThat(user.statusCode()).isEqualTo(200);
+        assertThat(user.jsonPath().getString("login")).isEqualTo("test-register-valid");
+        assertThat(user.jsonPath().getString("email")).isEqualTo("test-register-valid@example.com");
+        assertThat(user.jsonPath().getBoolean("activated")).isFalse();
+        assertThat(user.jsonPath().getString("createdBy")).isEqualTo("system");
+        assertThat(user.jsonPath().getString("lastModifiedBy")).isEqualTo("system");
+        assertThat(user.jsonPath().getList("authorities", String.class)).containsExactly("ROLE_USER");
     }
 
     @Test
-    public void testRegisterInvalidLogin() {
-        var invalidUser = new ManagedUserVM();
-        invalidUser.setLogin("funky-log!n"); // <-- invalid
-        invalidUser.setPassword("password");
-        invalidUser.setFirstName("Funky");
-        invalidUser.setLastName("One");
-        invalidUser.setEmail("funky@example.com");
-        invalidUser.setImageUrl("http://placehold.it/50x50");
-        invalidUser.setLangKey(Constants.DEFAULT_LANGUAGE);
-        invalidUser.setAuthorities(Collections.singleton(AuthoritiesConstants.USER));
+    public void testRegisterInvalidFieldsOfAUser() {
+        for (Map<String, Object> user : List.of(
+            registration("funky-log(n", "funky@example.com", "password"),
+            registration("bob", "invalid", "password")
+        )) {
+            Response response = register(user);
 
-        given()
-            .contentType(APPLICATION_JSON)
-            .accept(APPLICATION_JSON)
-            .body(invalidUser)
-            .when()
-            .post("/api/register")
-            .then()
-            .statusCode(BAD_REQUEST.getStatusCode());
-
-        authenticateRequest(TestUtil.getAdminToken())
-          .get("/api/admin/users/{login}", invalidUser.getLogin()).then().statusCode(NOT_FOUND.getStatusCode());
-    }
-
-    @Test
-    public void testRegisterInvalidEmail() {
-        var userWihInvalidEmail = new ManagedUserVM();
-        userWihInvalidEmail.setLogin("bob");
-        userWihInvalidEmail.setPassword("password");
-        userWihInvalidEmail.setFirstName("Bob");
-        userWihInvalidEmail.setLastName("Green");
-        userWihInvalidEmail.setEmail("invalid"); // <-- invalid
-        userWihInvalidEmail.setImageUrl("http://placehold.it/50x50");
-        userWihInvalidEmail.setLangKey(Constants.DEFAULT_LANGUAGE);
-        userWihInvalidEmail.setAuthorities(Collections.singleton(AuthoritiesConstants.USER));
-
-        given()
-            .contentType(APPLICATION_JSON)
-            .accept(APPLICATION_JSON)
-            .body(userWihInvalidEmail)
-            .when()
-            .post("/api/register")
-            .then()
-            .statusCode(BAD_REQUEST.getStatusCode())
-            .contentType("application/problem+json")
-            .body("fieldErrors", hasSize(1))
-            .body("fieldErrors[0].objectName", is("managedUserVM"))
-            .body("fieldErrors[0].field", is("email"))
-            .body("fieldErrors[0].message", is("must be a well-formed email address"));
-
-        authenticateRequest(TestUtil.getAdminToken())
-          .get("/api/admin/users/{login}", userWihInvalidEmail.getLogin()).then().statusCode(NOT_FOUND.getStatusCode());
+            assertThat(response.statusCode()).isEqualTo(400);
+            assertThat(problem(response).get("message")).isEqualTo("error.validation");
+            assertThat(problem(response).get("detail")).isEqualTo("Validation error on the server.");
+            assertThat(fieldErrors(response))
+                .extracting(error -> error.get("objectName"))
+                .containsOnly("userManagement");
+        }
+        assertThat(asAdmin().get("/api/admin/users/bob").statusCode()).isEqualTo(404);
     }
 
     @Test
     public void testRegisterInvalidPassword() {
-        var invalidUser = new ManagedUserVM();
-        invalidUser.setLogin("bob");
-        invalidUser.setPassword("123"); // password with only 3 digits
-        invalidUser.setFirstName("Bob");
-        invalidUser.setLastName("Green");
-        invalidUser.setEmail("invalid");
-        invalidUser.setImageUrl("http://placehold.it/50x50");
-        invalidUser.setLangKey(Constants.DEFAULT_LANGUAGE);
-        invalidUser.setAuthorities(Collections.singleton(AuthoritiesConstants.USER));
-
-        given()
-            .contentType(APPLICATION_JSON)
-            .accept(APPLICATION_JSON)
-            .body(invalidUser)
-            .when()
-            .post("/api/register")
-            .then()
-            .statusCode(BAD_REQUEST.getStatusCode())
-            .contentType("application/problem+json")
-            .body("fieldErrors", hasSize(2))
-            .body("fieldErrors.objectName", hasItems("managedUserVM", "managedUserVM"))
-            .body("fieldErrors.field", hasItems("email", "password"))
-            .body("fieldErrors.message", hasItems("must be a well-formed email address", "size must be between 4 and 100"));
-
-        authenticateRequest(TestUtil.getAdminToken())
-          .get("/api/admin/users/{login}", invalidUser.getLogin()).then().statusCode(NOT_FOUND.getStatusCode());
-    }
-
-    @Test
-    public void testRegisterNullPassword() {
-        var invalidUser = new ManagedUserVM();
-        invalidUser.setLogin("bob");
-        invalidUser.setPassword(null); // invalid null password
-        invalidUser.setFirstName("Bob");
-        invalidUser.setLastName("Green");
-        invalidUser.setEmail("invalid");
-        invalidUser.setImageUrl("http://placehold.it/50x50");
-        invalidUser.setLangKey(Constants.DEFAULT_LANGUAGE);
-        invalidUser.setAuthorities(Collections.singleton(AuthoritiesConstants.USER));
-
-        given()
-            .contentType(APPLICATION_JSON)
-            .accept(APPLICATION_JSON)
-            .body(invalidUser)
-            .when()
-            .post("/api/register")
-            .then()
-            .statusCode(BAD_REQUEST.getStatusCode());
-
-        authenticateRequest(TestUtil.getAdminToken())
-          .get("/api/admin/users/{login}", invalidUser.getLogin()).then().statusCode(NOT_FOUND.getStatusCode());
+        // Too short, over the limit of 72 bytes, missing
+        Map<String, Object> missing = registration("bob", "bob@example.com", null);
+        for (Map<String, Object> user : List.of(
+            registration("bob", "bob@example.com", "123"),
+            registration("bob", "bob@example.com", "a".repeat(80)),
+            missing
+        )) {
+            assertThat(register(user).statusCode()).isEqualTo(400);
+        }
+        assertThat(asAdmin().get("/api/admin/users/bob").statusCode()).isEqualTo(404);
     }
 
     @Test
     public void testRegisterDuplicateLogin() {
-        // First registration
-        var firstUser = new ManagedUserVM();
-        firstUser.setLogin("alice");
-        firstUser.setPassword("password");
-        firstUser.setFirstName("Alice");
-        firstUser.setLastName("Something");
-        firstUser.setEmail("alice@example.com");
-        firstUser.setImageUrl("http://placehold.it/50x50");
-        firstUser.setLangKey(Constants.DEFAULT_LANGUAGE);
-        firstUser.setAuthorities(Collections.singleton(AuthoritiesConstants.USER));
-
-        // Duplicate login, different email
-        var secondUser = new ManagedUserVM();
-        secondUser.setLogin(firstUser.getLogin());
-        secondUser.setPassword(firstUser.getPassword());
-        secondUser.setFirstName(firstUser.getFirstName());
-        secondUser.setLastName(firstUser.getLastName());
-        secondUser.setEmail("alice2@example.com");
-        secondUser.setImageUrl(firstUser.getImageUrl());
-        secondUser.setLangKey(firstUser.getLangKey());
-        secondUser.setAuthorities(new HashSet<>(firstUser.getAuthorities()));
-
-        // First user
-        given()
-            .contentType(APPLICATION_JSON)
-            .accept(APPLICATION_JSON)
-            .body(firstUser)
-            .when()
-            .post("/api/register")
-            .then()
-            .statusCode(CREATED.getStatusCode());
-
-        // Second (non activated) user
-        given()
-            .contentType(APPLICATION_JSON)
-            .accept(APPLICATION_JSON)
-            .body(secondUser)
-            .when()
-            .post("/api/register")
-            .then()
-            .statusCode(CREATED.getStatusCode());
-
-        activateUser(secondUser.getEmail());
-
-        // Second (already activated) user
-        given()
-            .contentType(APPLICATION_JSON)
-            .accept(APPLICATION_JSON)
-            .body(secondUser)
-            .when()
-            .post("/api/register")
-            .then()
-            .statusCode(BAD_REQUEST.getStatusCode());
+        // The login of an activated user
+        assertUserManagementError(
+            register(registration("admin", "other-admin@example.com", "password")),
+            "login-already-used",
+            "error.userexists"
+        );
     }
 
     @Test
     public void testRegisterDuplicateEmail() {
-        // First registration
-        var firstUser = new ManagedUserVM();
-        firstUser.setLogin("test-register-duplicate-email");
-        firstUser.setPassword("password");
-        firstUser.setFirstName("Alice");
-        firstUser.setLastName("Something");
-        firstUser.setEmail("test-register-duplicate-email@example.com");
-        firstUser.setImageUrl("http://placehold.it/50x50");
-        firstUser.setLangKey(Constants.DEFAULT_LANGUAGE);
-        firstUser.setAuthorities(Collections.singleton(AuthoritiesConstants.USER));
-
-        // Register first user
-        given()
-            .contentType(APPLICATION_JSON)
-            .accept(APPLICATION_JSON)
-            .body(firstUser)
-            .when()
-            .post("/api/register")
-            .then()
-            .statusCode(CREATED.getStatusCode());
-
-        authenticateRequest(TestUtil.getAdminToken())
-          .get("/api/admin/users/{login}", firstUser.getLogin()).then().statusCode(OK.getStatusCode());
-
-        // Duplicate email, different login
-        var secondUser = new ManagedUserVM();
-        secondUser.setLogin("test-register-duplicate-email-2");
-        secondUser.setPassword(firstUser.getPassword());
-        secondUser.setFirstName(firstUser.getFirstName());
-        secondUser.setLastName(firstUser.getLastName());
-        secondUser.setEmail(firstUser.getEmail());
-        secondUser.setImageUrl(firstUser.getImageUrl());
-        secondUser.setLangKey(firstUser.getLangKey());
-        secondUser.setAuthorities(new HashSet<>(firstUser.getAuthorities()));
-
-        // Register second (non activated) user
-        given()
-            .contentType(APPLICATION_JSON)
-            .accept(APPLICATION_JSON)
-            .body(secondUser)
-            .when()
-            .post("/api/register")
-            .then()
-            .statusCode(CREATED.getStatusCode());
-
-        authenticateRequest(TestUtil.getAdminToken())
-          .get("/api/admin/users/{login}", firstUser.getLogin()).then().statusCode(NOT_FOUND.getStatusCode());
-
-        authenticateRequest(TestUtil.getAdminToken())
-          .get("/api/admin/users/{login}", secondUser.getLogin()).then().statusCode(OK.getStatusCode());
-
-        var userWithUpperCaseEmail = new ManagedUserVM();
-        userWithUpperCaseEmail.setId(firstUser.getId());
-        userWithUpperCaseEmail.setLogin("test-register-duplicate-email-3");
-        userWithUpperCaseEmail.setPassword(firstUser.getPassword());
-        userWithUpperCaseEmail.setFirstName(firstUser.getFirstName());
-        userWithUpperCaseEmail.setLastName(firstUser.getLastName());
-        userWithUpperCaseEmail.setEmail("TEST-register-duplicate-email@example.com");
-        userWithUpperCaseEmail.setImageUrl(firstUser.getImageUrl());
-        userWithUpperCaseEmail.setLangKey(firstUser.getLangKey());
-        userWithUpperCaseEmail.setAuthorities(new HashSet<>(firstUser.getAuthorities()));
-
-        // Register third (not activated) user
-        given()
-            .contentType(APPLICATION_JSON)
-            .accept(APPLICATION_JSON)
-            .body(userWithUpperCaseEmail)
-            .when()
-            .post("/api/register")
-            .then()
-            .statusCode(CREATED.getStatusCode());
-
-        var testUser = authenticateRequest(TestUtil.getAdminToken())
-            .get("/api/admin/users/{login}", userWithUpperCaseEmail.getLogin())
-            .then()
-            .statusCode(OK.getStatusCode())
-            .extract()
-            .as(User.class);
-        assertThat(testUser.getEmail()).isEqualTo("test-register-duplicate-email@example.com");
-
-        activateUser(userWithUpperCaseEmail.getEmail());
-
-        // Register (already activated) user
-        given()
-            .contentType(APPLICATION_JSON)
-            .accept(APPLICATION_JSON)
-            .body(secondUser)
-            .when()
-            .post("/api/register")
-            .then()
-            .statusCode(BAD_REQUEST.getStatusCode());
-    }
-
-    //    @Test
-    //    @Transactional
-    //    public void testRegisterAdminIsIgnored() throws Exception {
-    //        ManagedUserVM validUser = new ManagedUserVM();
-    //        validUser.setLogin("badguy");
-    //        validUser.setPassword("password");
-    //        validUser.setFirstName("Bad");
-    //        validUser.setLastName("Guy");
-    //        validUser.setEmail("badguy@example.com");
-    //        validUser.setActivated(true);
-    //        validUser.setImageUrl("http://placehold.it/50x50");
-    //        validUser.setLangKey(Constants.DEFAULT_LANGUAGE);
-    //        validUser.setAuthorities(Collections.singleton(AuthoritiesConstants.ADMIN));
-    //
-    //        restAccountMockMvc.perform(
-    //            post("/api/register")
-    //                .contentType(TestUtil.APPLICATION_JSON)
-    //                .content(TestUtil.convertObjectToJsonBytes(validUser)))
-    //            .andExpect(status().isCreated());
-    //
-    //        Optional<User> userDup = userRepository.findOneByLogin("badguy");
-    //        assertThat(userDup.isPresent()).isTrue();
-    //        assertThat(userDup.get().getAuthorities()).hasSize(1)
-    //            .containsExactly(authorityRepository.findById(AuthoritiesConstants.USER).get());
-    //    }
-    //
-    @Test
-    public void testActivateAccount() throws Exception {
-        var user = new ManagedUserVM();
-        user.setLogin("test");
-        user.setEmail("test@example.com");
-        user.setPassword(RandomUtil.generatePassword());
-
-        registerUser(user);
-        activateUser(user.getEmail());
-
-        var activatedUser = authenticateRequest(TestUtil.getAdminToken())
-          .get("/api/admin/users/{login}", user.getLogin()).then().statusCode(OK.getStatusCode()).extract().as(User.class);
-        assertThat(activatedUser.isActivated()).isTrue();
+        // The email of an activated user, in upper case
+        assertUserManagementError(
+            register(registration("other-admin", "ADMIN@localhost", "password")),
+            "email-already-used",
+            "error.emailexists"
+        );
     }
 
     @Test
-    public void testActivateAccountWithWrongKey() throws Exception {
-        //Activating user
-        given().when().get("/api/activate?key={key}", "wrongActivationKey").then().statusCode(INTERNAL_SERVER_ERROR.getStatusCode());
+    public void testRegisterOverAUserNotActivated() {
+        assertThat(register(registration("not-activated", "not-activated@example.com", "password")).statusCode()).isEqualTo(201);
+
+        // A user not activated is replaced
+        assertThat(register(registration("not-activated", "not-activated-2@example.com", "password")).statusCode()).isEqualTo(201);
+        assertThat(asAdmin().get("/api/admin/users/not-activated").jsonPath().getString("email")).isEqualTo("not-activated-2@example.com");
     }
 
     @Test
-    public void testSaveAccount() {
-        var user = new ManagedUserVM();
-        user.setLogin("save-account");
-        user.setEmail("save-account@example.com");
-        user.setPassword(RandomUtil.generatePassword());
+    public void testActivateAccount() throws InterruptedException {
+        registerAndActivate("activate-account", "password");
 
-        registerUser(user);
-        activateUser(user.getEmail());
-        var token = authenticateUser(user.getLogin(), user.getPassword());
-
-        var userDTO = new AdminUserDTO();
-        userDTO.setLogin("not-used");
-        userDTO.setFirstName("firstname");
-        userDTO.setLastName("lastname");
-        userDTO.setEmail("save-account@example.com");
-        userDTO.setActivated(false);
-        userDTO.setImageUrl("http://placehold.it/50x50");
-        userDTO.setLangKey(Constants.DEFAULT_LANGUAGE);
-        userDTO.setAuthorities(Set.of(AuthoritiesConstants.ADMIN));
-
-        authenticateRequest(token)
-            .body(userDTO)
-            .post("/api/account")
-            .then()
-            .statusCode(OK.getStatusCode());
-
-        var updatedUser = authenticateRequest(token)
-          .get("/api/admin/users/{login}", user.getLogin()).then().statusCode(OK.getStatusCode()).extract().as(User.class);
-
-        assertThat(updatedUser.getFirstName()).isEqualTo(userDTO.getFirstName());
-        assertThat(updatedUser.getLastName()).isEqualTo(userDTO.getLastName());
-        assertThat(updatedUser.getEmail()).isEqualTo(userDTO.getEmail());
-        assertThat(updatedUser.getLangKey()).isEqualTo(userDTO.getLangKey());
-        assertThat(updatedUser.getImageUrl()).isEqualTo(userDTO.getImageUrl());
-        assertThat(updatedUser.isActivated()).isEqualTo(true);
-        assertThat(updatedUser.getAuthorities()).isEmpty();
+        assertThat(asAdmin().get("/api/admin/users/activate-account").jsonPath().getBoolean("activated")).isTrue();
+        assertThat(authenticate("activate-account", "password").statusCode()).isEqualTo(200);
     }
 
     @Test
-    public void testSaveInvalidEmail() {
-        var user = new ManagedUserVM();
-        user.setLogin("save-invalid-email");
-        user.setEmail("save-invalid-email@example.com");
-        user.setPassword(RandomUtil.generatePassword());
-
-        registerUser(user);
-        activateUser(user.getEmail());
-        var token = authenticateUser(user.getLogin(), user.getPassword());
-
-        var userDTO = new AdminUserDTO();
-        userDTO.setLogin("not-used");
-        userDTO.setFirstName("firstname");
-        userDTO.setLastName("lastname");
-        userDTO.setEmail("invalid email");
-        userDTO.setActivated(false);
-        userDTO.setImageUrl("http://placehold.it/50x50");
-        userDTO.setLangKey(Constants.DEFAULT_LANGUAGE);
-        userDTO.setAuthorities(Set.of(AuthoritiesConstants.ADMIN));
-
-        authenticateRequest(token)
-            .body(userDTO)
-            .post("/api/account")
-            .then()
-            .statusCode(BAD_REQUEST.getStatusCode());
-
-        var updatedUser = authenticateRequest(token)
-          .get("/api/admin/users/{login}", user.getLogin()).then().statusCode(OK.getStatusCode()).extract().as(User.class);
-        assertThat(updatedUser.getEmail()).isEqualTo(user.getEmail());
+    public void testActivateAccountWithWrongKey() {
+        assertAccountResourceRequestInvalid(given().get("/api/activate?key=wrongActivationKey"));
     }
 
     @Test
-    public void testSaveExistingEmail() {
-        var user = new ManagedUserVM();
-        user.setLogin("save-existing-email");
-        user.setEmail("save-existing-email@example.com");
-        user.setPassword(RandomUtil.generatePassword());
+    public void testActivateAccountWithoutKey() {
+        Response response = given().get("/api/activate");
 
-        registerUser(user);
-        activateUser(user.getEmail());
-        var token = authenticateUser(user.getLogin(), user.getPassword());
-
-        var anotherUser = new ManagedUserVM();
-        anotherUser.setLogin("save-existing-email2");
-        anotherUser.setEmail("save-existing-email2@example.com");
-        anotherUser.setPassword(RandomUtil.generatePassword());
-
-        registerUser(anotherUser);
-        activateUser(anotherUser.getEmail());
-
-        var userDTO = new AdminUserDTO();
-        userDTO.setLogin("not-used");
-        userDTO.setFirstName("firstname");
-        userDTO.setLastName("lastname");
-        userDTO.setEmail("save-existing-email2@example.com");
-        userDTO.setActivated(false);
-        userDTO.setImageUrl("http://placehold.it/50x50");
-        userDTO.setLangKey(Constants.DEFAULT_LANGUAGE);
-        userDTO.setAuthorities(Set.of(AuthoritiesConstants.ADMIN));
-
-        authenticateRequest(token)
-            .body(userDTO)
-            .post("/api/account")
-            .then()
-            .statusCode(BAD_REQUEST.getStatusCode());
-
-        var updatedUser = authenticateRequest(token)
-          .get("/api/admin/users/{login}", user.getLogin()).then().statusCode(OK.getStatusCode()).extract().as(User.class);
-        assertThat(updatedUser.getEmail()).isEqualTo(user.getEmail());
+        assertThat(response.statusCode()).isEqualTo(400);
     }
 
     @Test
-    public void testSaveExistingEmailAndLogin() {
-        var user = new ManagedUserVM();
-        user.setLogin("save-existing-email-and-login");
-        user.setEmail("save-existing-email-and-login@example.com");
-        user.setPassword(RandomUtil.generatePassword());
+    public void testSaveAccount() throws InterruptedException {
+        registerAndActivate("save-account", "password");
+        Map<String, Object> account = new LinkedHashMap<>();
+        account.put("login", "not-used");
+        account.put("firstName", "firstname");
+        account.put("lastName", "lastname");
+        account.put("email", "Save-Account-Other@Example.com");
+        account.put("activated", false);
+        account.put("imageUrl", "http://placehold.it/50x50");
+        account.put("langKey", "en");
+        account.put("authorities", List.of("ROLE_ADMIN"));
 
-        registerUser(user);
-        activateUser(user.getEmail());
-        var token = authenticateUser(user.getLogin(), user.getPassword());
+        Response response = as("save-account", "ROLE_USER")
+            .contentType("application/json")
+            .body(TestUtil.json(account))
+            .post("/api/account");
 
-        var userDTO = new AdminUserDTO();
-        userDTO.setLogin("not-used");
-        userDTO.setFirstName("firstname");
-        userDTO.setLastName("lastname");
-        userDTO.setEmail("save-existing-email-and-login@example.com");
-        userDTO.setActivated(false);
-        userDTO.setImageUrl("http://placehold.it/50x50");
-        userDTO.setLangKey(Constants.DEFAULT_LANGUAGE);
-        userDTO.setAuthorities(Set.of(AuthoritiesConstants.ADMIN));
-
-        authenticateRequest(token)
-            .body(userDTO)
-            .post("/api/account")
-            .then()
-            .statusCode(OK.getStatusCode());
-
-        var updatedUser = authenticateRequest(token)
-          .get("/api/admin/users/{login}", user.getLogin()).then().statusCode(OK.getStatusCode()).extract().as(User.class);
-        assertThat(updatedUser.getEmail()).isEqualTo(user.getEmail());
+        assertThat(response.statusCode()).as(response.asString()).isEqualTo(200);
+        assertThat(response.asString()).isEmpty();
+        // The login, the activation and the authorities are not the account's to change; the email is saved in lower case
+        Response user = asAdmin().get("/api/admin/users/save-account");
+        assertThat(user.jsonPath().getString("firstName")).isEqualTo("firstname");
+        assertThat(user.jsonPath().getString("lastName")).isEqualTo("lastname");
+        assertThat(user.jsonPath().getString("email")).isEqualTo("save-account-other@example.com");
+        assertThat(user.jsonPath().getBoolean("activated")).isTrue();
+        assertThat(user.jsonPath().getList("authorities", String.class)).containsExactly("ROLE_USER");
+        assertThat(user.jsonPath().getString("lastModifiedBy")).isEqualTo("save-account");
     }
 
     @Test
-    public void testChangePasswordWrongExistingPassword() {
-        var user = new ManagedUserVM();
-        user.setLogin("change-password-wrong-existing-password");
-        user.setEmail("change-password-wrong-existing-password@example.com");
-        user.setPassword(RandomUtil.generatePassword());
+    public void testSaveInvalidEmail() throws InterruptedException {
+        registerAndActivate("save-invalid-email", "password");
+        Map<String, Object> account = Map.of("login", "save-invalid-email", "email", "invalid email", "langKey", "en");
 
-        registerUser(user);
-        activateUser(user.getEmail());
-        var token = authenticateUser(user.getLogin(), user.getPassword());
+        Response response = as("save-invalid-email", "ROLE_USER")
+            .contentType("application/json")
+            .body(TestUtil.json(account))
+            .post("/api/account");
 
-        var passwordChangeDTO = new PasswordChangeDTO();
-        passwordChangeDTO.setCurrentPassword("1" + user.getPassword());
-        passwordChangeDTO.setNewPassword("new password");
-
-        authenticateRequest(token)
-            .body(passwordChangeDTO)
-            .post("/api/account/change-password")
-            .then()
-            .statusCode(BAD_REQUEST.getStatusCode());
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertThat(fieldErrors(response))
+            .extracting(error -> error.get("objectName"))
+            .containsOnly("userManagement");
+        assertThat(fieldErrors(response))
+            .extracting(error -> error.get("field"))
+            .contains("email");
     }
 
     @Test
-    public void testChangePassword() throws Exception {
-        var user = new ManagedUserVM();
-        user.setLogin("change-password");
-        user.setEmail("change-password@example.com");
-        user.setPassword(RandomUtil.generatePassword());
+    public void testSaveExistingEmail() throws InterruptedException {
+        registerAndActivate("save-existing-email", "password");
+        Map<String, Object> account = Map.of("login", "save-existing-email", "email", "admin@localhost", "langKey", "en");
 
-        registerUser(user);
-        activateUser(user.getEmail());
-        var token = authenticateUser(user.getLogin(), user.getPassword());
+        Response response = as("save-existing-email", "ROLE_USER")
+            .contentType("application/json")
+            .body(TestUtil.json(account))
+            .post("/api/account");
 
-        var passwordChangeDTO = new PasswordChangeDTO();
-        passwordChangeDTO.setCurrentPassword(user.getPassword());
-        passwordChangeDTO.setNewPassword("new password");
-
-        authenticateRequest(token)
-            .body(passwordChangeDTO)
-            .post("/api/account/change-password")
-            .then()
-            .statusCode(OK.getStatusCode());
+        assertUserManagementError(response, "email-already-used", "error.emailexists");
+        assertThat(asAdmin().get("/api/admin/users/save-existing-email").jsonPath().getString("email")).isEqualTo(
+            "save-existing-email@example.com"
+        );
     }
 
     @Test
-    public void testChangePasswordTooSmall() {
-        var user = new ManagedUserVM();
-        user.setLogin("change-password-too-small");
-        user.setEmail("change-password-too-small@example.com");
-        user.setPassword(RandomUtil.generatePassword());
+    public void testChangePassword() throws InterruptedException {
+        registerAndActivate("change-password", "password");
 
-        registerUser(user);
-        activateUser(user.getEmail());
-        var token = authenticateUser(user.getLogin(), user.getPassword());
+        Response response = as("change-password", "ROLE_USER")
+            .contentType("application/json")
+            .body(TestUtil.json(Map.of("currentPassword", "password", "newPassword", "new password")))
+            .post("/api/account/change-password");
 
-        var passwordChangeDTO = new PasswordChangeDTO();
-        passwordChangeDTO.setCurrentPassword(user.getPassword());
-        passwordChangeDTO.setNewPassword(RandomStringUtils.random(ManagedUserVM.PASSWORD_MIN_LENGTH - 1));
-
-        authenticateRequest(token)
-            .body(passwordChangeDTO)
-            .post("/api/account/change-password")
-            .then()
-            .statusCode(BAD_REQUEST.getStatusCode());
+        assertThat(response.statusCode()).as(response.asString()).isEqualTo(200);
+        assertThat(authenticate("change-password", "new password").statusCode()).isEqualTo(200);
+        assertThat(authenticate("change-password", "password").statusCode()).isEqualTo(401);
     }
 
     @Test
-    public void testChangePasswordTooLong() {
-        var user = new ManagedUserVM();
-        user.setLogin("change-password-too-long");
-        user.setEmail("change-password-too-long@example.com");
-        user.setPassword(RandomUtil.generatePassword());
+    public void testChangePasswordWrongExistingPassword() throws InterruptedException {
+        registerAndActivate("change-password-wrong", "password");
 
-        registerUser(user);
-        activateUser(user.getEmail());
-        var token = authenticateUser(user.getLogin(), user.getPassword());
+        Response response = as("change-password-wrong", "ROLE_USER")
+            .contentType("application/json")
+            .body(TestUtil.json(Map.of("currentPassword", "wrong password", "newPassword", "new password")))
+            .post("/api/account/change-password");
 
-        var passwordChangeDTO = new PasswordChangeDTO();
-        passwordChangeDTO.setCurrentPassword(user.getPassword());
-        passwordChangeDTO.setNewPassword(RandomStringUtils.random(ManagedUserVM.PASSWORD_MAX_LENGTH + 1));
-
-        authenticateRequest(token)
-            .body(passwordChangeDTO)
-            .post("/api/account/change-password")
-            .then()
-            .statusCode(BAD_REQUEST.getStatusCode());
+        assertInvalidPassword(response);
+        assertThat(authenticate("change-password-wrong", "password").statusCode()).isEqualTo(200);
     }
 
     @Test
-    public void testChangePasswordEmpty() {
-        var user = new ManagedUserVM();
-        user.setLogin("change-password-empty");
-        user.setEmail("change-password-empty@example.com");
-        user.setPassword(RandomUtil.generatePassword());
+    public void testChangePasswordInvalid() throws InterruptedException {
+        registerAndActivate("change-password-invalid", "password");
 
-        registerUser(user);
-        activateUser(user.getEmail());
-        var token = authenticateUser(user.getLogin(), user.getPassword());
+        // Too short, and over the limit of 72 bytes
+        for (String newPassword : List.of("new", "a".repeat(80))) {
+            Response response = as("change-password-invalid", "ROLE_USER")
+                .contentType("application/json")
+                .body(TestUtil.json(Map.of("currentPassword", "password", "newPassword", newPassword)))
+                .post("/api/account/change-password");
 
-        var passwordChangeDTO = new PasswordChangeDTO();
-        passwordChangeDTO.setCurrentPassword(user.getPassword());
-        passwordChangeDTO.setNewPassword("");
-
-        authenticateRequest(token)
-            .body(passwordChangeDTO)
-            .post("/api/account/change-password")
-            .then()
-            .statusCode(BAD_REQUEST.getStatusCode());
-    }
-
-    @Test
-    public void testRequestPasswordReset() {
-        var user = new ManagedUserVM();
-        user.setLogin("password-reset");
-        user.setEmail("password-reset@example.com");
-        user.setPassword(RandomUtil.generatePassword());
-
-        registerUser(user);
-        activateUser(user.getEmail());
-        var token = authenticateUser(user.getLogin(), user.getPassword());
-
-        given()
-            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-            .contentType(TEXT_PLAIN)
-            .body("password-reset@example.com")
-            .post("/api/account/reset-password/init")
-            .then()
-            .statusCode(OK.getStatusCode());
-    }
-
-    @Test
-    public void testRequestPasswordResetUpperCaseEmail() throws Exception {
-        var user = new ManagedUserVM();
-        user.setLogin("password-reset");
-        user.setEmail("password-reset@example.com");
-        user.setPassword(RandomUtil.generatePassword());
-
-        registerUser(user);
-        activateUser(user.getEmail());
-        var token = authenticateUser(user.getLogin(), user.getPassword());
-
-        given()
-            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-            .contentType(TEXT_PLAIN)
-            .body("password-reset@EXAMPLE.com")
-            .post("/api/account/reset-password/init")
-            .then()
-            .statusCode(OK.getStatusCode());
-    }
-
-    @Test
-    public void testRequestPasswordResetWrongEmail() {
-        var user = new ManagedUserVM();
-        user.setLogin("password-reset");
-        user.setEmail("password-reset@example.com");
-        user.setPassword(RandomUtil.generatePassword());
-
-        registerUser(user);
-        activateUser(user.getEmail());
-        var token = authenticateUser(user.getLogin(), user.getPassword());
-
-        given()
-            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-            .contentType(TEXT_PLAIN)
-            .body("password-reset-wrong-email@example.com")
-            .post("/api/account/reset-password/init")
-            .then()
-            .statusCode(OK.getStatusCode());
-    }
-
-    @Test
-    public void testFinishPasswordReset() {
-        var user = new ManagedUserVM();
-        user.setLogin("finish-password-reset");
-        user.setEmail("finish-password-reset@example.com");
-        user.setPassword(RandomUtil.generatePassword());
-
-        registerUser(user);
-        activateUser(user.getEmail());
-        var token = authenticateUser(user.getLogin(), user.getPassword());
-
-        given()
-            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-            .contentType(TEXT_PLAIN)
-            .body(user.getEmail())
-            .post("/api/account/reset-password/init")
-            .then()
-            .statusCode(OK.getStatusCode());
-
-        List<MailMessage> sent = mailbox.getMailMessagesSentTo(user.getEmail());
-        MailMessage resetMail = sent.get(sent.size() - 1); // get the last mail
-        var matcher = Pattern.compile(".*key=(\\w+).*", Pattern.MULTILINE).matcher(resetMail.getHtml());
-
-        if (!matcher.find()) {
-            fail("No key found in reset mail");
+            assertInvalidPassword(response);
+            assertThat(problem(response).get("title")).isEqualTo("Bad Request");
         }
-
-        var key = matcher.group(1);
-
-        var keyAndPassword = new KeyAndPasswordVM();
-        keyAndPassword.setNewPassword(RandomUtil.generatePassword());
-        keyAndPassword.setKey(key);
-        given()
-            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-            .contentType(APPLICATION_JSON)
-            .accept(APPLICATION_JSON)
-            .body(keyAndPassword)
-            .post("/api/account/reset-password/finish")
-            .then()
-            .statusCode(OK.getStatusCode());
+        assertThat(authenticate("change-password-invalid", "password").statusCode()).isEqualTo(200);
     }
 
     @Test
-    public void testFinishPasswordResetTooSmall() {
-        var user = new ManagedUserVM();
-        user.setLogin("finish-password-reset-too-small");
-        user.setEmail("finish-password-reset-too-small@example.com");
-        user.setPassword(RandomUtil.generatePassword());
+    public void testRequestPasswordReset() throws InterruptedException {
+        registerAndActivate("password-reset", "password");
 
-        registerUser(user);
-        activateUser(user.getEmail());
-        var token = authenticateUser(user.getLogin(), user.getPassword());
+        // The email in upper case
+        Response response = given().contentType("text/plain").body("PASSWORD-RESET@example.com").post("/api/account/reset-password/init");
 
-        given()
-            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-            .contentType(TEXT_PLAIN)
-            .body(user.getEmail())
-            .post("/api/account/reset-password/init")
-            .then()
-            .statusCode(OK.getStatusCode());
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.asString()).isEmpty();
+        assertThat(response.headers().asList()).noneMatch(header ->
+            header
+                .getName()
+                .toLowerCase()
+                .startsWith("x-" + applicationName.toLowerCase())
+        );
+        String key = keyOfTheMailTo("password-reset@example.com");
 
-        List<MailMessage> sent = mailbox.getMailMessagesSentTo(user.getEmail());
-        MailMessage resetMail = sent.get(sent.size() - 1); // get the last mail
-        var matcher = Pattern.compile(".*key=(\\w+).*", Pattern.MULTILINE).matcher(resetMail.getHtml());
+        // A key that is not the one of the mail
+        Response wrongKey = post("/api/account/reset-password/finish", Map.of("key", "wrongResetKey", "newPassword", "new password"));
+        assertAccountResourceRequestInvalid(wrongKey);
 
-        if (!matcher.find()) {
-            fail("No key found in reset mail");
-        }
+        // A short password
+        assertInvalidPassword(post("/api/account/reset-password/finish", Map.of("key", key, "newPassword", "new")));
 
-        var key = matcher.group(1);
-
-        var keyAndPassword = new KeyAndPasswordVM();
-        keyAndPassword.setNewPassword(RandomStringUtils.random(ManagedUserVM.PASSWORD_MAX_LENGTH - 1));
-        keyAndPassword.setKey(key);
-        given()
-            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-            .contentType(APPLICATION_JSON)
-            .accept(APPLICATION_JSON)
-            .body(keyAndPassword)
-            .post("/api/account/reset-password/finish")
-            .then()
-            .statusCode(OK.getStatusCode());
+        Response finish = post("/api/account/reset-password/finish", Map.of("key", key, "newPassword", "new password"));
+        assertThat(finish.statusCode()).as(finish.asString()).isEqualTo(200);
+        assertThat(authenticate("password-reset", "new password").statusCode()).isEqualTo(200);
     }
 
     @Test
-    public void testFinishPasswordResetWrongKey() throws Exception {
-        var keyAndPassword = new KeyAndPasswordVM();
-        keyAndPassword.setKey("wrong reset key");
-        keyAndPassword.setNewPassword("new password");
+    public void testRequestPasswordResetWithAnUnknownEmail() throws InterruptedException {
+        Response response = given().contentType("text/plain").body("unknown@example.com").post("/api/account/reset-password/init");
 
-        given()
-            .contentType(APPLICATION_JSON)
-            .accept(APPLICATION_JSON)
-            .body(keyAndPassword)
-            .when()
-            .post("/api/account/reset-password/finish")
-            .then()
-            .statusCode(INTERNAL_SERVER_ERROR.getStatusCode());
-    }
-
-    private RequestSpecification authenticateRequest(String token) {
-        return given()
-            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-            .contentType(APPLICATION_JSON)
-            .accept(APPLICATION_JSON);
+        // The same answer as for a known email: nothing tells whether the email has an account
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.asString()).isEmpty();
+        assertThat(response.headers().asList()).noneMatch(header ->
+            header
+                .getName()
+                .toLowerCase()
+                .startsWith("x-" + applicationName.toLowerCase())
+        );
+        Thread.sleep(200);
+        assertThat(mailbox.getMailMessagesSentTo("unknown@example.com")).isNullOrEmpty();
     }
 }

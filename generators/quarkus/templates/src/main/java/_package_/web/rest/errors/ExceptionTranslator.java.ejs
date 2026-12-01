@@ -18,6 +18,7 @@
 -%>
 package <%= packageName %>.web.rest.errors;
 
+import <%= packageName %>.repository.RelatedEntityNotFoundException;
 import <%= packageName %>.security.BearerChallenge;
 import <%= packageName %>.web.rest.ResourceMethods;
 <%_ if (databaseTypeMongodb) { _%>

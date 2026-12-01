@@ -93,8 +93,10 @@ public class ClaimsSecurityIdentityAugmentor implements SecurityIdentityAugmento
      * @return the roles.
      */
     static Set<String> roles(JsonWebToken token) {
+        Set<String> names = token.getClaimNames() == null ? Set.of() : token.getClaimNames();
         for (String claim : ROLES_CLAIMS) {
-            Object value = token.getClaim(claim);
+            // A claim the token has: the library gives a groups of its own to a token without one
+            Object value = names.contains(claim) ? token.getClaim(claim) : null;
             if (value != null) {
                 Set<String> roles = new LinkedHashSet<>();
                 for (String role : values(value)) {
@@ -110,7 +112,11 @@ public class ClaimsSecurityIdentityAugmentor implements SecurityIdentityAugmento
 
     private static List<String> values(Object value) {
         if (value instanceof JsonArray array) {
-            return array.stream().filter(JsonString.class::isInstance).map(item -> ((JsonString) item).getString()).toList();
+            return array
+                .stream()
+                .filter(JsonString.class::isInstance)
+                .map(item -> ((JsonString) item).getString())
+                .toList();
         }
         if (value instanceof JsonString string) {
             return List.of(string.getString());

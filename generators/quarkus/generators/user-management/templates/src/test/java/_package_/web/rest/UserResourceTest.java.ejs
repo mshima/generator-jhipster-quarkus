@@ -16,615 +16,352 @@
  See the License for the specific language governing permissions and
  limitations under the License.
 -%>
-package <%=packageName%>.web.rest;
+package <%= packageName %>.web.rest;
 
+import static <%= packageName %>.TestUtil.allow;
+import static <%= packageName %>.TestUtil.asAdmin;
+import static <%= packageName %>.TestUtil.asUser;
+import static <%= packageName %>.TestUtil.fieldErrors;
+import static <%= packageName %>.TestUtil.problem;
 import static io.restassured.RestAssured.given;
-import static io.restassured.config.ObjectMapperConfig.objectMapperConfig;
-import static jakarta.ws.rs.core.HttpHeaders.CONTENT_TYPE;
-import static jakarta.ws.rs.core.MediaType.APPLICATION_JSON;
-import static jakarta.ws.rs.core.Response.Status.*;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.hamcrest.Matchers.*;
-<%_ if (databaseType === 'mongodb') { _%>
-import io.mongock.driver.mongodb.sync.v4.driver.MongoSync4Driver;
-import io.mongock.runner.standalone.MongockStandalone;
-import com.mongodb.client.MongoClient;
-<%_ } _%>
 
-import <%=packageName%>.TestUtil;
-import <%=packageName%>.domain.Authority;
-import <%=packageName%>.domain.User;
-import <%=packageName%>.security.AuthoritiesConstants;
-import <%=packageName%>.service.dto.AdminUserDTO;
-import <%=packageName%>.service.mapper.UserMapper;
-import <%=packageName%>.web.rest.vm.ManagedUserVM;
-<%_ if (databaseType === 'sql') { _%>
-import io.quarkus.liquibase.LiquibaseFactory;
-<%_ } _%>
+import <%= packageName %>.TestUtil;
 import io.quarkus.test.junit.QuarkusTest;
-import io.restassured.RestAssured;
-import io.restassured.specification.RequestSpecification;
-import java.time.Instant;
-import java.util.Set;
-import jakarta.inject.Inject;
-<%_ if (databaseType === 'sql') { _%>
-import jakarta.transaction.Transactional;
-<%_ } _%>
-import jakarta.ws.rs.core.HttpHeaders;
+import io.restassured.response.Response;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.eclipse.microprofile.config.ConfigProvider;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 
-<%_ if (databaseType === 'sql') { _%>
-import liquibase.Liquibase;
-<%_ } _%>
-import org.apache.commons.lang3.RandomStringUtils;
-import org.eclipse.microprofile.config.inject.ConfigProperty;
-import org.junit.jupiter.api.*;
-
+/**
+ * Tests of the administration of the users ({@link UserResource}) and of the public list of the users
+ * ({@link PublicUserResource}).
+ */
 @QuarkusTest
 public class UserResourceTest {
-    private static final String DEFAULT_LOGIN = "johndoe";
-    private static final String UPDATED_LOGIN = "jhipster";
 
-    private static final String DEFAULT_PASSWORD = "passjohndoe";
-    private static final String UPDATED_PASSWORD = "passjhipster";
+    private static final String API = "/api/admin/users";
 
-    private static final String DEFAULT_EMAIL = "johndoe@localhost";
-    private static final String UPDATED_EMAIL = "jhipster@localhost";
+    private final String applicationName = ConfigProvider.getConfig().getValue("application.name", String.class);
 
-    private static final String DEFAULT_FIRSTNAME = "john";
-    private static final String UPDATED_FIRSTNAME = "jhipsterFirstName";
-
-    private static final String DEFAULT_LASTNAME = "doe";
-    private static final String UPDATED_LASTNAME = "jhipsterLastName";
-
-    private static final String DEFAULT_IMAGEURL = "http://placehold.it/50x50";
-    private static final String UPDATED_IMAGEURL = "http://placehold.it/40x40";
-
-    private static final String DEFAULT_LANGKEY = "en";
-    private static final String UPDATED_LANGKEY = "fr";
-
-    ManagedUserVM managedUserVM;
-
-<%_ if (databaseType === 'sql') { _%>
-    @Inject
-    LiquibaseFactory liquibaseFactory;
-<%_ } else if (databaseType === 'mongodb') { _%>
-    @Inject
-    MongoClient mongoClient;
-
-    @ConfigProperty(name = "quarkus.mongodb.database")
-    String databaseName;
-<%_ } _%>
-
-    @ConfigProperty(name = "application.getName()")
-    String applicationName;
-
-    @BeforeAll
-    static void jsonMapper() {
-        RestAssured.config =
-            RestAssured.config().objectMapperConfig(objectMapperConfig().defaultObjectMapper(TestUtil.jsonbObjectMapper()));
+    @AfterEach
+    public void deleteTheUsersOfTheTest() {
+        TestUtil.deleteCreated();
     }
 
-<%_ if (databaseType === 'sql') { _%>
-    @BeforeEach
-    public void databaseFixture() {
-        try (Liquibase liquibase = liquibaseFactory.createLiquibase()) {
-            liquibase.dropAll();
-            liquibase.validate();
-            liquibase.update(liquibaseFactory.createContexts(), liquibaseFactory.createLabels());
-        } catch (Exception e) {
-            e.printStackTrace();
+    /** The body of a user of the administration. */
+    private static Map<String, Object> user(String login) {
+        Map<String, Object> user = new LinkedHashMap<>();
+        user.put("login", login);
+        user.put("firstName", "john");
+        user.put("lastName", "doe");
+        user.put("email", login + "@localhost");
+        user.put("activated", true);
+        user.put("imageUrl", "http://placehold.it/50x50");
+        user.put("langKey", "en");
+        user.put("authorities", List.of("ROLE_USER"));
+        return user;
+    }
+
+    /** Creates a user, deleted after the test. */
+    private static Response create(Map<String, Object> user) {
+        Response response = asAdmin().contentType("application/json").body(TestUtil.json(user)).post(API);
+        if (response.statusCode() == 201) {
+            TestUtil.created(API, response.jsonPath().getString("login"));
         }
+        return response;
     }
-<%_ } else if (databaseType === 'mongodb') { _%>
-    @BeforeEach
-    public void databaseFixture() {
-        mongoClient.getDatabase(databaseName).drop();
 
-        MongockStandalone
-            .builder()
-            .setDriver(MongoSync4Driver.withDefaultLock(mongoClient, databaseName))
-            .addChangeLogsScanPackage("<%=packageName%>.config.dbmigrations")
-            .buildRunner()
-            .execute();
+    private static Response put(String login, Map<String, Object> user) {
+        return asAdmin()
+            .contentType("application/json")
+            .body(TestUtil.json(user))
+            .put(API + "/" + login);
     }
-<%_ } _%>
 
-    @BeforeEach
-    public void initTest() {
-        managedUserVM = new ManagedUserVM();
-        managedUserVM.setLogin(DEFAULT_LOGIN);
-        managedUserVM.setPassword(DEFAULT_PASSWORD);
-        managedUserVM.setFirstName(DEFAULT_FIRSTNAME);
-        managedUserVM.setLastName(DEFAULT_LASTNAME);
-        managedUserVM.setEmail(DEFAULT_EMAIL);
-        managedUserVM.setActivated(true);
-        managedUserVM.setImageUrl(DEFAULT_IMAGEURL);
-        managedUserVM.setLangKey(DEFAULT_LANGKEY);
-        managedUserVM.setAuthorities(Set.of(AuthoritiesConstants.USER));
+    private void assertUserManagementAlert(Response response, String errorKey) {
+        assertThat(response.statusCode()).as(response.asString()).isEqualTo(400);
+        assertThat(problem(response).get("message")).isEqualTo(errorKey);
+        assertThat(problem(response).get("params")).isEqualTo("userManagement");
+        assertThat(response.header("X-" + applicationName + "-error")).isEqualTo(errorKey);
+        assertThat(response.header("X-" + applicationName + "-params")).isEqualTo("userManagement");
     }
 
     @Test
     public void createUser() {
-        // Create the User
-        authenticatedRequest()
-            .body(managedUserVM)
-            .when()
-            .post("/api/admin/users")
-            .then()
-            .statusCode(CREATED.getStatusCode());
+        Response response = create(user("Create-User"));
 
-        var testUser = authenticatedRequest().get("/api/admin/users/{login}", managedUserVM.getLogin()).then().extract().body().as(User.class);
-        // Validate the User in the database
-        assertThat(testUser.getLogin()).isEqualTo(DEFAULT_LOGIN);
-        assertThat(testUser.getFirstName()).isEqualTo(DEFAULT_FIRSTNAME);
-        assertThat(testUser.getLastName()).isEqualTo(DEFAULT_LASTNAME);
-        assertThat(testUser.getEmail()).isEqualTo(DEFAULT_EMAIL);
-        assertThat(testUser.getImageUrl()).isEqualTo(DEFAULT_IMAGEURL);
-        assertThat(testUser.getLangKey()).isEqualTo(DEFAULT_LANGKEY);
+        assertThat(response.statusCode()).as(response.asString()).isEqualTo(201);
+        // The login and the email in lower case, the domain without its authorities nor its password
+        assertThat(response.jsonPath().getString("login")).isEqualTo("create-user");
+        assertThat(response.jsonPath().getString("email")).isEqualTo("create-user@localhost");
+        assertThat(response.jsonPath().getMap("$")).doesNotContainKeys("authorities", "password");
+        assertThat(response.header("Location")).isEqualTo(API + "/create-user");
+        assertThat(response.header("X-" + applicationName + "-alert")).isEqualTo("userManagement.created");
+        assertThat(response.header("X-" + applicationName + "-params")).isEqualTo("create-user");
+
+        Response created = asAdmin().get(API + "/create-user");
+        assertThat(created.statusCode()).isEqualTo(200);
+        assertThat(created.jsonPath().getList("authorities", String.class)).containsExactly("ROLE_USER");
+        assertThat(created.jsonPath().getString("createdBy")).isEqualTo("admin");
     }
 
     @Test
     public void createUserWithExistingId() {
-        managedUserVM.setId(<% if (databaseType === 'mongodb') { %>"1"<% } else { %>1l<% }%>);
-        // An entity with an existing ID cannot be created, so this API call must fail
-        authenticatedRequest()
-            .body(managedUserVM)
-            .header(CONTENT_TYPE, APPLICATION_JSON)
-            .header(HttpHeaders.ACCEPT, APPLICATION_JSON)
-            .when()
-            .post("/api/admin/users")
-            .then()
-            .statusCode(BAD_REQUEST.getStatusCode())
-            .header("X-" + applicationName + "-error", is("error.idexists"))
-            .header("X-" + applicationName + "-params", is("userManagement"))
-            .contentType("application/problem+json")
-            .body("title", is("A new user cannot already have an ID"))
-            .body("entityName", is("userManagement"))
-            .body("errorKey", is("idexists"))
-            .body("message", is("error.idexists"))
-            .body("params", is("userManagement"));
+        Map<String, Object> user = user("create-user-existing-id");
+        user.put("id", 1);
+
+        assertUserManagementAlert(create(user), "error.idexists");
+        assertThat(
+            asAdmin()
+                .get(API + "/create-user-existing-id")
+                .statusCode()
+        ).isEqualTo(404);
     }
 
     @Test
-<%_ if (databaseType === 'sql') { _%>
-    @Transactional
-<%_ } _%>
-    public void createUserWithExistingLogin() throws Exception {
-        authenticatedRequest()
-            .body(managedUserVM)
-            .when()
-            .post("/api/admin/users")
-            .then()
-            .statusCode(CREATED.getStatusCode());
+    public void createUserWithExistingLogin() {
+        Map<String, Object> user = user("ADMIN");
+        user.put("email", "other-admin@localhost");
 
-        var otherManagedUserVM = new ManagedUserVM();
-        otherManagedUserVM.setLogin(DEFAULT_LOGIN); // this login should already be used
-        otherManagedUserVM.setPassword(DEFAULT_PASSWORD);
-        otherManagedUserVM.setFirstName(DEFAULT_FIRSTNAME);
-        otherManagedUserVM.setLastName(DEFAULT_LASTNAME);
-        otherManagedUserVM.setEmail("anothermail@localhost");
-        otherManagedUserVM.setActivated(true);
-        otherManagedUserVM.setImageUrl(DEFAULT_IMAGEURL);
-        otherManagedUserVM.setLangKey(DEFAULT_LANGKEY);
-        otherManagedUserVM.setAuthorities(Set.of(AuthoritiesConstants.USER));
+        Response response = create(user);
 
-        // Create the User
-        authenticatedRequest()
-            .body(otherManagedUserVM)
-            .when()
-            .post("/api/admin/users")
-            .then()
-            .statusCode(BAD_REQUEST.getStatusCode())
-            .header("X-" + applicationName + "-error", is("error.userexists"))
-            .header("X-" + applicationName + "-params", is("userManagement"))
-            .contentType("application/problem+json")
-            .body("title", is("Login name already used!"))
-            .body("entityName", is("userManagement"))
-            .body("errorKey", is("userexists"))
-            .body("message", is("error.userexists"))
-            .body("params", is("userManagement"));
+        assertUserManagementAlert(response, "error.userexists");
+        assertThat(problem(response).get("type")).isEqualTo("https://www.jhipster.tech/problem/login-already-used");
     }
 
     @Test
-    public void createUserWithExistingEmail() throws Exception {
-        authenticatedRequest()
-            .body(managedUserVM)
-            .when()
-            .post("/api/admin/users")
-            .then()
-            .statusCode(CREATED.getStatusCode());
+    public void createUserWithExistingEmail() {
+        Map<String, Object> user = user("other-admin");
+        user.put("email", "Admin@Localhost");
 
-        var otherManagedUserVM = new ManagedUserVM();
-        otherManagedUserVM.setLogin("anotherlogin");
-        otherManagedUserVM.setPassword(DEFAULT_PASSWORD);
-        otherManagedUserVM.setFirstName(DEFAULT_FIRSTNAME);
-        otherManagedUserVM.setLastName(DEFAULT_LASTNAME);
-        otherManagedUserVM.setEmail(DEFAULT_EMAIL); // this email should already be used
-        otherManagedUserVM.setActivated(true);
-        otherManagedUserVM.setImageUrl(DEFAULT_IMAGEURL);
-        otherManagedUserVM.setLangKey(DEFAULT_LANGKEY);
-        otherManagedUserVM.setAuthorities(Set.of(AuthoritiesConstants.USER));
+        Response response = create(user);
 
-        // Create the User
-        authenticatedRequest()
-            .body(managedUserVM)
-            .when()
-            .post("/api/admin/users")
-            .then()
-            .statusCode(BAD_REQUEST.getStatusCode())
-            .header("X-" + applicationName + "-error", is("error.userexists"))
-            .header("X-" + applicationName + "-params", is("userManagement"))
-            .contentType("application/problem+json")
-            .body("title", is("Login name already used!"))
-            .body("entityName", is("userManagement"))
-            .body("errorKey", is("userexists"))
-            .body("message", is("error.userexists"))
-            .body("params", is("userManagement"));
+        assertUserManagementAlert(response, "error.emailexists");
+        assertThat(problem(response).get("type")).isEqualTo("https://www.jhipster.tech/problem/email-already-used");
     }
 
     @Test
-    public void getAllUsers() throws Exception {
-        authenticatedRequest()
-            .body(managedUserVM)
-            .when()
-            .post("/api/admin/users")
-            .then()
-            .statusCode(CREATED.getStatusCode());
+    public void createInvalidUser() {
+        Map<String, Object> user = user("funky-log(n");
+        user.put("email", "invalid");
 
-        // Get all the users
-        authenticatedRequest()
-            .get("/api/admin/users?sort=id,desc")
-            .then()
-            .statusCode(OK.getStatusCode())
-            .contentType(APPLICATION_JSON)
-            .body("login", hasItem(DEFAULT_LOGIN))
-            .body("firstName", hasItem(DEFAULT_FIRSTNAME))
-            .body("lastName", hasItem(DEFAULT_LASTNAME))
-            .body("email", hasItem(DEFAULT_EMAIL))
-            .body("imageUrl", hasItem(DEFAULT_IMAGEURL))
-            .body("langKey", hasItem(DEFAULT_LANGKEY))
-            .body("login", hasItem(DEFAULT_LOGIN));
+        Response response = create(user);
+
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertThat(problem(response).get("message")).isEqualTo("error.validation");
+        assertThat(fieldErrors(response))
+            .extracting(error -> error.get("objectName"))
+            .containsOnly("userManagement");
+        assertThat(fieldErrors(response))
+            .extracting(error -> error.get("field"))
+            .contains("login", "email");
     }
 
     @Test
-    public void getUser() throws Exception {
-        authenticatedRequest()
-            .body(managedUserVM)
-            .when()
-            .post("/api/admin/users")
-            .then()
-            .statusCode(CREATED.getStatusCode());
+    public void getAllUsers() {
+        Response response = asAdmin().get(API + "?sort=login,desc");
 
-        // Get the user
-        authenticatedRequest()
-            .get("/api/admin/users/{login}", managedUserVM.getLogin())
-            .then()
-            .statusCode(OK.getStatusCode())
-            .contentType(APPLICATION_JSON)
-            .body("login", is(managedUserVM.getLogin()))
-            .body("firstName", is(DEFAULT_FIRSTNAME))
-            .body("lastName", is(DEFAULT_LASTNAME))
-            .body("email", is(DEFAULT_EMAIL))
-            .body("imageUrl", is(DEFAULT_IMAGEURL))
-            .body("langKey", is(DEFAULT_LANGKEY))
-            .body("login", is(DEFAULT_LOGIN));
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.jsonPath().getList("login", String.class)).contains("admin", "user");
+        assertThat(response.header("X-Total-Count")).isNotNull();
+        assertThat(response.header("Link")).contains("rel=\"first\"");
+    }
+
+    @Test
+    public void getAllUsersSortedByAPropertyThatIsNotSortable() {
+        for (String property : List.of("password", "activationKey", "resetKey", "resetDate", "authorities", "nothing")) {
+            assertUserManagementAlert(asAdmin().get(API + "?sort=" + property + ",desc"), "error.notsortable");
+        }
+    }
+
+    @Test
+    public void getUser() {
+        Response response = asAdmin().get(API + "/admin");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.jsonPath().getString("login")).isEqualTo("admin");
+        assertThat(response.jsonPath().getString("email")).isEqualTo("admin@localhost");
+        assertThat(response.jsonPath().getList("authorities", String.class)).containsExactlyInAnyOrder("ROLE_ADMIN", "ROLE_USER");
+        // The audit of the user
+        assertThat(response.jsonPath().getMap("$")).containsKeys("createdBy", "createdDate", "lastModifiedBy", "lastModifiedDate");
     }
 
     @Test
     public void getNonExistingUser() {
-        authenticatedRequest()
-          .get("/api/admin/users/unknown").then().statusCode(NOT_FOUND.getStatusCode());
+        Response response = asAdmin().get(API + "/unknown");
+
+        assertThat(response.statusCode()).isEqualTo(404);
+        assertThat(problem(response).get("message")).isEqualTo("error.http.404");
     }
 
     @Test
-    public void updateUser() throws Exception {
-        authenticatedRequest()
-            .body(managedUserVM)
-            .when()
-            .post("/api/admin/users")
-            .then()
-            .statusCode(CREATED.getStatusCode());
+    public void getUserOfAnInvalidLogin() {
+        Response response = asAdmin().get(API + "/funky-log(n");
 
-        // Update the user
-        var updatedUser = authenticatedRequest().get("/api/admin/users/{login}", managedUserVM.getLogin()).then().extract().body().as(User.class);
-
-        ManagedUserVM updatedManagedUserVM = new ManagedUserVM();
-        updatedManagedUserVM.setId(updatedUser.getId());
-        updatedManagedUserVM.setLogin(updatedUser.getLogin());
-        updatedManagedUserVM.setPassword(UPDATED_PASSWORD);
-        updatedManagedUserVM.setFirstName(UPDATED_FIRSTNAME);
-        updatedManagedUserVM.setLastName(UPDATED_LASTNAME);
-        updatedManagedUserVM.setEmail(UPDATED_EMAIL);
-        updatedManagedUserVM.setActivated(updatedUser.isActivated());
-        updatedManagedUserVM.setImageUrl(UPDATED_IMAGEURL);
-        updatedManagedUserVM.setLangKey(UPDATED_LANGKEY);
-        updatedManagedUserVM.setCreatedBy(updatedUser.getCreatedBy());
-        updatedManagedUserVM.setCreatedDate(updatedUser.getCreatedDate());
-        updatedManagedUserVM.setLastModifiedBy(updatedUser.getLastModifiedBy());
-        updatedManagedUserVM.setLastModifiedDate(updatedUser.getLastModifiedDate());
-        updatedManagedUserVM.setAuthorities(Set.of(AuthoritiesConstants.USER));
-
-        // Update the User
-        authenticatedRequest()
-            .body(updatedManagedUserVM)
-            .when()
-            .put("/api/admin/users")
-            .then()
-            .statusCode(OK.getStatusCode());
-
-        User testUser = authenticatedRequest().get("/api/admin/users/{login}", managedUserVM.getLogin()).then().extract().body().as(User.class);
-
-        assertThat(testUser.getFirstName()).isEqualTo(UPDATED_FIRSTNAME);
-        assertThat(testUser.getLastName()).isEqualTo(UPDATED_LASTNAME);
-        assertThat(testUser.getEmail()).isEqualTo(UPDATED_EMAIL);
-        assertThat(testUser.getImageUrl()).isEqualTo(UPDATED_IMAGEURL);
-        assertThat(testUser.getLangKey()).isEqualTo(UPDATED_LANGKEY);
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertThat(problem(response).get("message")).isEqualTo("error.validation");
+        assertThat(fieldErrors(response))
+            .extracting(error -> error.get("objectName"))
+            .containsOnly("userManagement");
+        assertThat(fieldErrors(response))
+            .extracting(error -> error.get("field"))
+            .containsOnly("login");
     }
 
     @Test
-    public void updateUserLogin() throws Exception {
-        authenticatedRequest()
-            .body(managedUserVM)
-            .when()
-            .post("/api/admin/users")
-            .then()
-            .statusCode(CREATED.getStatusCode());
+    public void updateUser() {
+        Response created = create(user("update-user"));
+        Map<String, Object> user = TestUtil.readMap(asAdmin().get(API + "/update-user"));
+        user.put("firstName", "jhipster");
+        user.put("email", "Update-User-Updated@Localhost");
+        user.put("authorities", List.of("ROLE_USER", "ROLE_ADMIN"));
 
-        // Update the user
-        var updatedUser = authenticatedRequest().get("/api/admin/users/{login}", managedUserVM.getLogin()).then().extract().body().as(User.class);
+        // The login of the URL in upper case is the same login
+        Response response = put("UPDATE-USER", user);
 
-        ManagedUserVM updatedManagedUserVM = new ManagedUserVM();
-        updatedManagedUserVM.setId(updatedUser.getId());
-        updatedManagedUserVM.setLogin(UPDATED_LOGIN);
-        updatedManagedUserVM.setPassword(UPDATED_PASSWORD);
-        updatedManagedUserVM.setFirstName(UPDATED_FIRSTNAME);
-        updatedManagedUserVM.setLastName(UPDATED_LASTNAME);
-        updatedManagedUserVM.setEmail(UPDATED_EMAIL);
-        updatedManagedUserVM.setActivated(updatedUser.isActivated());
-        updatedManagedUserVM.setImageUrl(UPDATED_IMAGEURL);
-        updatedManagedUserVM.setLangKey(UPDATED_LANGKEY);
-        updatedManagedUserVM.setCreatedBy(updatedUser.getCreatedBy());
-        updatedManagedUserVM.setCreatedDate(updatedUser.getCreatedDate());
-        updatedManagedUserVM.setLastModifiedBy(updatedUser.getLastModifiedBy());
-        updatedManagedUserVM.setLastModifiedDate(updatedUser.getLastModifiedDate());
-        updatedManagedUserVM.setAuthorities(Set.of(AuthoritiesConstants.USER));
-
-        // Update the User
-        authenticatedRequest()
-            .body(updatedManagedUserVM)
-            .when()
-            .put("/api/admin/users")
-            .then()
-            .statusCode(OK.getStatusCode());
-
-        // Validate the User in the database
-        var testUser = authenticatedRequest().get("/api/admin/users/{login}", updatedManagedUserVM.getLogin()).then().extract().body().as(User.class);
-
-        assertThat(testUser.getLogin()).isEqualTo(UPDATED_LOGIN);
-        assertThat(testUser.getFirstName()).isEqualTo(UPDATED_FIRSTNAME);
-        assertThat(testUser.getLastName()).isEqualTo(UPDATED_LASTNAME);
-        assertThat(testUser.getEmail()).isEqualTo(UPDATED_EMAIL);
-        assertThat(testUser.getImageUrl()).isEqualTo(UPDATED_IMAGEURL);
-        assertThat(testUser.getLangKey()).isEqualTo(UPDATED_LANGKEY);
+        assertThat(response.statusCode()).as(response.asString()).isEqualTo(200);
+        assertThat(response.header("X-" + applicationName + "-alert")).isEqualTo("userManagement.updated");
+        Response updated = asAdmin().get(API + "/update-user");
+        assertThat(updated.jsonPath().getString("firstName")).isEqualTo("jhipster");
+        assertThat(updated.jsonPath().getString("email")).isEqualTo("update-user-updated@localhost");
+        assertThat(updated.jsonPath().getList("authorities", String.class)).containsExactlyInAnyOrder("ROLE_ADMIN", "ROLE_USER");
+        assertThat(created.statusCode()).isEqualTo(201);
     }
 
     @Test
-<%_ if (databaseType === 'sql') { _%>
-    @Transactional
-<%_ } _%>
-    public void updateUserExistingEmail() throws Exception {
-        authenticatedRequest()
-            .body(managedUserVM)
-            .when()
-            .post("/api/admin/users")
-            .then()
-            .statusCode(CREATED.getStatusCode());
+    public void updateUserLogin() {
+        create(user("update-user-login"));
+        Map<String, Object> user = TestUtil.readMap(asAdmin().get(API + "/update-user-login"));
+        user.put("login", "update-user-login-new");
+        TestUtil.created(API, "update-user-login-new");
 
-        var otherManagedUserVM = new ManagedUserVM();
-        otherManagedUserVM.setLogin("jhipster");
-        otherManagedUserVM.setPassword(RandomStringUtils.random(60));
-        otherManagedUserVM.setActivated(true);
-        otherManagedUserVM.setEmail("jhipster@localhost");
-        otherManagedUserVM.setFirstName("java");
-        otherManagedUserVM.setLastName("hipster");
-        otherManagedUserVM.setImageUrl("");
-        otherManagedUserVM.setLangKey("en");
+        // The URL has the new login, the user is found by its id
+        Response response = put("update-user-login-new", user);
 
-        authenticatedRequest()
-            .body(otherManagedUserVM)
-            .when()
-            .post("/api/admin/users")
-            .then()
-            .statusCode(CREATED.getStatusCode());
-
-        // Update the user
-        var updatedUser = authenticatedRequest().get("/api/admin/users/{login}", managedUserVM.getLogin()).then().extract().body().as(User.class);
-
-        var updatedManagedUserVM = new ManagedUserVM();
-        updatedManagedUserVM.setId(updatedUser.getId());
-        updatedManagedUserVM.setLogin(updatedUser.getLogin());
-        updatedManagedUserVM.setPassword(updatedUser.getPassword());
-        updatedManagedUserVM.setFirstName(updatedUser.getFirstName());
-        updatedManagedUserVM.setLastName(updatedUser.getLastName());
-        updatedManagedUserVM.setEmail(otherManagedUserVM.getEmail()); // this email should already be used by anotherManagedUserVM
-        updatedManagedUserVM.setActivated(updatedUser.isActivated());
-        updatedManagedUserVM.setImageUrl(updatedUser.getImageUrl());
-        updatedManagedUserVM.setLangKey(updatedUser.getLangKey());
-        updatedManagedUserVM.setCreatedBy(updatedUser.getCreatedBy());
-        updatedManagedUserVM.setCreatedDate(updatedUser.getCreatedDate());
-        updatedManagedUserVM.setLastModifiedBy(updatedUser.getLastModifiedBy());
-        updatedManagedUserVM.setLastModifiedDate(updatedUser.getLastModifiedDate());
-        updatedManagedUserVM.setAuthorities(Set.of(AuthoritiesConstants.USER));
-
-        authenticatedRequest()
-            .body(updatedManagedUserVM)
-            .when()
-            .put("/api/admin/users")
-            .then()
-            .statusCode(BAD_REQUEST.getStatusCode())
-            .header("X-" + applicationName + "-error", is("error.emailexists"))
-            .header("X-" + applicationName + "-params", is("userManagement"))
-            .contentType("application/problem+json")
-            .body("title", is("Email is already in use!"))
-            .body("entityName", is("userManagement"))
-            .body("errorKey", is("emailexists"))
-            .body("message", is("error.emailexists"))
-            .body("params", is("userManagement"));
+        assertThat(response.statusCode()).as(response.asString()).isEqualTo(200);
+        assertThat(
+            asAdmin()
+                .get(API + "/update-user-login-new")
+                .statusCode()
+        ).isEqualTo(200);
+        assertThat(
+            asAdmin()
+                .get(API + "/update-user-login")
+                .statusCode()
+        ).isEqualTo(404);
     }
 
     @Test
-    public void updateUserExistingLogin() throws Exception {
-        authenticatedRequest()
-            .body(managedUserVM)
-            .when()
-            .post("/api/admin/users")
-            .then()
-            .statusCode(CREATED.getStatusCode());
+    public void updateUserWithLoginMismatch() {
+        create(user("update-user-mismatch"));
+        Map<String, Object> user = TestUtil.readMap(asAdmin().get(API + "/update-user-mismatch"));
 
-        var otherManagedUserVM = new ManagedUserVM();
-        otherManagedUserVM.setLogin("jhipster");
-        otherManagedUserVM.setPassword(RandomStringUtils.random(60));
-        otherManagedUserVM.setActivated(true);
-        otherManagedUserVM.setEmail("jhipster@localhost");
-        otherManagedUserVM.setFirstName("java");
-        otherManagedUserVM.setLastName("hipster");
-        otherManagedUserVM.setImageUrl("");
-        otherManagedUserVM.setLangKey("en");
-
-        authenticatedRequest()
-            .body(otherManagedUserVM)
-            .when()
-            .post("/api/admin/users")
-            .then()
-            .statusCode(CREATED.getStatusCode());
-
-        // Update the user
-        User updatedUser = authenticatedRequest().get("/api/admin/users/{login}", managedUserVM.getLogin()).then().extract().body().as(User.class);
-
-        var updatedManagedUserVM = new ManagedUserVM();
-        updatedManagedUserVM.setId(updatedUser.getId());
-        updatedManagedUserVM.setLogin(otherManagedUserVM.getLogin()); // this login should already be used by anotherManagedUserVM
-        updatedManagedUserVM.setPassword(updatedUser.getPassword());
-        updatedManagedUserVM.setFirstName(updatedUser.getFirstName());
-        updatedManagedUserVM.setLastName(updatedUser.getLastName());
-        updatedManagedUserVM.setEmail(updatedUser.getEmail());
-        updatedManagedUserVM.setActivated(updatedUser.isActivated());
-        updatedManagedUserVM.setImageUrl(updatedUser.getImageUrl());
-        updatedManagedUserVM.setLangKey(updatedUser.getLangKey());
-        updatedManagedUserVM.setCreatedBy(updatedUser.getCreatedBy());
-        updatedManagedUserVM.setCreatedDate(updatedUser.getCreatedDate());
-        updatedManagedUserVM.setLastModifiedBy(updatedUser.getLastModifiedBy());
-        updatedManagedUserVM.setLastModifiedDate(updatedUser.getLastModifiedDate());
-        updatedManagedUserVM.setAuthorities(Set.of(AuthoritiesConstants.USER));
-
-        authenticatedRequest()
-            .body(updatedManagedUserVM)
-            .when()
-            .put("/api/admin/users")
-            .then()
-            .statusCode(BAD_REQUEST.getStatusCode())
-            .header("X-" + applicationName + "-error", is("error.userexists"))
-            .header("X-" + applicationName + "-params", is("userManagement"))
-            .contentType("application/problem+json")
-            .body("title", is("Login name already used!"))
-            .body("entityName", is("userManagement"))
-            .body("errorKey", is("userexists"))
-            .body("message", is("error.userexists"))
-            .body("params", is("userManagement"));
+        assertUserManagementAlert(put("other-login", user), "error.idinvalid");
     }
 
     @Test
-    public void deleteUser() throws Exception {
-        authenticatedRequest()
-            .body(managedUserVM)
-            .when()
-            .post("/api/admin/users")
-            .then()
-            .statusCode(CREATED.getStatusCode());
+    public void updateUserExistingEmailOrLogin() {
+        create(user("update-user-existing"));
+        Map<String, Object> user = TestUtil.readMap(asAdmin().get(API + "/update-user-existing"));
+        user.put("email", "admin@localhost");
 
-        // Delete the user
-        authenticatedRequest()
-            .delete("/api/admin/users/{login}", managedUserVM.getLogin())
-            .then()
-            .statusCode(NO_CONTENT.getStatusCode());
+        assertUserManagementAlert(put("update-user-existing", user), "error.emailexists");
 
-        // Validate the user has been removed database
-        authenticatedRequest()
-          .get("/api/admin/users/{login}", managedUserVM.getLogin()).then().statusCode(NOT_FOUND.getStatusCode());
+        user.put("email", "update-user-existing@localhost");
+        user.put("login", "admin");
+
+        assertUserManagementAlert(put("admin", user), "error.userexists");
     }
 
     @Test
-    public void testUserDTOtoUser() {
-        var userMapper = new UserMapper();
-        var userDTO = new AdminUserDTO();
-        userDTO.setId(<% if (databaseType === 'mongodb') { %>"1"<% } else { %>1l<% }%>);
-        userDTO.setLogin(DEFAULT_LOGIN);
-        userDTO.setFirstName(DEFAULT_FIRSTNAME);
-        userDTO.setLastName(DEFAULT_LASTNAME);
-        userDTO.setEmail(DEFAULT_EMAIL);
-        userDTO.setActivated(true);
-        userDTO.setImageUrl(DEFAULT_IMAGEURL);
-        userDTO.setLangKey(DEFAULT_LANGKEY);
-        userDTO.setCreatedBy(DEFAULT_LOGIN);
-        userDTO.setLastModifiedBy(DEFAULT_LOGIN);
-        userDTO.setAuthorities(Set.of(AuthoritiesConstants.USER));
+    public void putOfTheListIsNotAllowed() {
+        Response response = asAdmin()
+            .contentType("application/json")
+            .body(TestUtil.json(user("admin")))
+            .put(API);
 
-        User user = userMapper.adminUserDTOToUser(userDTO);
-        assertThat(user.getId()).isEqualTo(<% if (databaseType === 'mongodb') { %>"1"<% } else { %>1l<% }%>);
-        assertThat(user.getLogin()).isEqualTo(DEFAULT_LOGIN);
-        assertThat(user.getFirstName()).isEqualTo(DEFAULT_FIRSTNAME);
-        assertThat(user.getLastName()).isEqualTo(DEFAULT_LASTNAME);
-        assertThat(user.getEmail()).isEqualTo(DEFAULT_EMAIL);
-        assertThat(user.isActivated()).isEqualTo(true);
-        assertThat(user.getImageUrl()).isEqualTo(DEFAULT_IMAGEURL);
-        assertThat(user.getLangKey()).isEqualTo(DEFAULT_LANGKEY);
-        assertThat(user.getCreatedBy()).isBlank();
-        assertThat(user.getCreatedDate()).isNotNull();
-        assertThat(user.getLastModifiedBy()).isBlank();
-        assertThat(user.getLastModifiedDate()).isNotNull();
-        assertThat(user.getAuthorities()).extracting("name").containsExactly(AuthoritiesConstants.USER);
+        assertThat(response.statusCode()).isEqualTo(405);
+        assertThat(problem(response).get("message")).isEqualTo("error.http.405");
+        assertThat(allow(response)).contains("GET", "POST").doesNotContain("PUT");
     }
 
     @Test
-    public void testUserToUserDTO() {
-        var userMapper = new UserMapper();
-        var user = new User();
-        user.setId(<% if (databaseType === 'mongodb') { %>"1"<% } else { %>1l<% }%>);
-        user.setLogin(DEFAULT_LOGIN);
-        user.setPassword(DEFAULT_PASSWORD);
-        user.setFirstName(DEFAULT_FIRSTNAME);
-        user.setLastName(DEFAULT_LASTNAME);
-        user.setEmail(DEFAULT_EMAIL);
-        user.setActivated(true);
-        user.setImageUrl(DEFAULT_IMAGEURL);
-        user.setLangKey(DEFAULT_LANGKEY);
-        user.setCreatedBy(DEFAULT_LOGIN);
-        user.setCreatedDate(Instant.now());
-        user.setLastModifiedBy(DEFAULT_LOGIN);
-        user.setLastModifiedDate(Instant.now());
-        var authority = new Authority();
-        authority.setName(AuthoritiesConstants.USER);
-        user.setAuthorities(Set.of(authority));
+    public void deleteUser() {
+        create(user("delete-user"));
 
-        AdminUserDTO userDTO = userMapper.userToAdminUserDTO(user);
+        Response response = asAdmin().delete(API + "/delete-user");
 
-        assertThat(userDTO.getId()).isEqualTo(<% if (databaseType === 'mongodb') { %>"1"<% } else { %>1l<% }%>);
-        assertThat(userDTO.getLogin()).isEqualTo(DEFAULT_LOGIN);
-        assertThat(userDTO.getFirstName()).isEqualTo(DEFAULT_FIRSTNAME);
-        assertThat(userDTO.getLastName()).isEqualTo(DEFAULT_LASTNAME);
-        assertThat(userDTO.getEmail()).isEqualTo(DEFAULT_EMAIL);
-        assertThat(userDTO.isActivated()).isEqualTo(true);
-        assertThat(userDTO.getImageUrl()).isEqualTo(DEFAULT_IMAGEURL);
-        assertThat(userDTO.getLangKey()).isEqualTo(DEFAULT_LANGKEY);
-        assertThat(userDTO.getCreatedBy()).isEqualTo(DEFAULT_LOGIN);
-        assertThat(userDTO.getCreatedDate()).isEqualTo(user.getCreatedDate());
-        assertThat(userDTO.getLastModifiedBy()).isEqualTo(DEFAULT_LOGIN);
-        assertThat(userDTO.getLastModifiedDate()).isEqualTo(user.getLastModifiedDate());
-        assertThat(userDTO.getAuthorities()).containsExactly(AuthoritiesConstants.USER);
-        assertThat(userDTO.toString()).isNotNull();
+        assertThat(response.statusCode()).isEqualTo(204);
+        assertThat(response.header("X-" + applicationName + "-alert")).isEqualTo("userManagement.deleted");
+        assertThat(response.header("X-" + applicationName + "-params")).isEqualTo("delete-user");
+        assertThat(
+            asAdmin()
+                .get(API + "/delete-user")
+                .statusCode()
+        ).isEqualTo(404);
     }
 
-    private RequestSpecification authenticatedRequest() {
-        return given().auth().preemptive().oauth2(TestUtil.getAdminToken()).contentType(APPLICATION_JSON).accept(APPLICATION_JSON);
+    @Test
+    public void deleteNonExistingUser() {
+        Response response = asAdmin().delete(API + "/unknown");
+
+        assertThat(response.statusCode()).isEqualTo(204);
+        assertThat(response.header("X-" + applicationName + "-alert")).isEqualTo("userManagement.deleted");
+    }
+
+    @Test
+    public void administrationIsForbiddenToAUser() {
+        for (Response response : List.of(asUser().get(API), asUser().get(API + "/admin"), asUser().delete(API + "/user"))) {
+            assertThat(response.statusCode()).isEqualTo(403);
+        }
+        assertThat(given().get(API).statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    public void getAllPublicUsers() {
+        // A user registered, not activated
+        Map<String, Object> notActivated = Map.of(
+            "login",
+            "public-user-not-activated",
+            "email",
+            "public-user-not-activated@localhost",
+            "password",
+            "password",
+            "langKey",
+            "en"
+        );
+        assertThat(given().contentType("application/json").body(TestUtil.json(notActivated)).post("/api/register").statusCode()).isEqualTo(
+            201
+        );
+        TestUtil.created(API, "public-user-not-activated");
+
+        Response response = asUser().get("/api/users?sort=login,asc&size=1000");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.header("X-Total-Count")).isNotNull();
+        // The activated users, by their id and their login only
+        List<String> logins = response.jsonPath().getList("login", String.class);
+        assertThat(logins).contains("admin", "user").doesNotContain("public-user-not-activated");
+        assertThat(response.jsonPath().getList("$", Map.class)).allSatisfy(user -> assertThat(user.keySet()).containsOnly("id", "login"));
+    }
+
+    @Test
+    public void getAllPublicUsersSortedByAPropertyThatIsNotSortable() {
+        for (String property : List.of("password", "email.nothing", "nothing")) {
+            Response response = asUser().get("/api/users?sort=" + property + ",desc");
+
+            assertThat(response.statusCode()).as(property).isEqualTo(400);
+            assertThat(problem(response).get("message")).isEqualTo("error.notsortable");
+            assertThat(problem(response).get("params")).isEqualTo("user");
+        }
+    }
+
+    @Test
+    public void publicUsersAskAnAuthentication() {
+        assertThat(given().get("/api/users").statusCode()).isEqualTo(401);
     }
 }

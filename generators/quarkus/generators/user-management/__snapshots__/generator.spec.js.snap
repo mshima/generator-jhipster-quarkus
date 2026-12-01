@@ -98,31 +98,16 @@ exports[`SubGenerator quarkus:user-management of quarkus JHipster blueprint > ru
   "src/main/resources/templates/mail/passwordResetEmail.html": {
     "stateCleared": "modified",
   },
-  "src/test/java/com/mycompany/myapp/builder/UserBuilder.java": {
-    "stateCleared": "modified",
-  },
   "src/test/java/com/mycompany/myapp/domain/AuthorityTest.java": {
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/domain/UserTest.java": {
     "stateCleared": "modified",
   },
-  "src/test/java/com/mycompany/myapp/infrastructure/EmailServerResource.java": {
-    "stateCleared": "modified",
-  },
-  "src/test/java/com/mycompany/myapp/infrastructure/InjectMailServer.java": {
-    "stateCleared": "modified",
-  },
   "src/test/java/com/mycompany/myapp/service/MailServiceTest.java": {
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/service/mapper/UserMapperTest.java": {
-    "stateCleared": "modified",
-  },
-  "src/test/java/com/mycompany/myapp/utility/IntegrationTestBase.java": {
-    "stateCleared": "modified",
-  },
-  "src/test/java/com/mycompany/myapp/web/rest/AccountResourceIT.java": {
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/web/rest/AccountResourceTest.java": {

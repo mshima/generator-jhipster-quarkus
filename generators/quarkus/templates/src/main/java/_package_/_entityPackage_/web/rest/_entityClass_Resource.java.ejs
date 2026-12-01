@@ -18,27 +18,26 @@
 -%>
 package <%= entityAbsolutePackage %>.web.rest;
 
-<%_
-const R = restClass;
-const r = restInstance;
-const idType = primaryKey.type;
-const idName = primaryKey.name;
-const idGetter = `${primaryKey.propertySupplierName}()`;
-const repository = `${entityInstance}Repository`;
-const service = `${entityInstance}Service`;
-const mapper = `${entityInstance}Mapper`;
-const transactional = databaseTypeSql && !quarkusViaService;
-const writable = !readOnly;
-const updatable = writable && updatableEntity;
-const paginated = pagination !== 'no';
-const filtered = databaseTypeSql && jpaMetamodelFiltering;
-const toRest = value => (dtoMapstruct ? `${mapper}.toDto(${value})` : value);
-const rolesAllowed = authorities => `@RolesAllowed(${authorities.length === 1 ? `"${authorities[0]}"` : `{ ${authorities.map(name => `"${name}"`).join(', ')} }`})`;
-const listCondition = filtered ? 'condition' : 'Condition.none()';
-const listEager = quarkusEagerload ? 'eagerload' : 'true';
-const repositoryPageArgs = databaseTypeSql ? `${listCondition}, pageRequest, ${listEager}` : 'pageRequest';
-const repositoryListArgs = databaseTypeSql ? `${listCondition}, ${listEager}` : '';
-const serviceListArgs = [filtered ? 'condition' : undefined, quarkusEagerload ? 'eagerload' : undefined].filter(Boolean);
+<%_ const R = restClass;
+    const r = restInstance;
+    const idType = primaryKey.type;
+    const idName = primaryKey.name;
+    const idGetter = `${primaryKey.propertySupplierName}()`;
+    const repository = `${entityInstance}Repository`;
+    const service = `${entityInstance}Service`;
+    const mapper = `${entityInstance}Mapper`;
+    const transactional = databaseTypeSql && !quarkusViaService;
+    const writable = !readOnly;
+    const updatable = writable && updatableEntity;
+    const paginated = pagination !== 'no';
+    const filtered = databaseTypeSql && jpaMetamodelFiltering;
+    const toRest = value => (dtoMapstruct ? `${mapper}.toDto(${value})` : value);
+    const rolesAllowed = authorities => `@RolesAllowed(${authorities.length === 1 ? `"${authorities[0]}"` : `{ ${authorities.map(name => `"${name}"`).join(', ')} }`})`;
+    const listCondition = filtered ? 'condition' : 'Condition.none()';
+    const listEager = quarkusEagerload ? 'eagerload' : 'true';
+    const repositoryPageArgs = databaseTypeSql ? `${listCondition}, pageRequest, ${listEager}` : 'pageRequest';
+    const repositoryListArgs = databaseTypeSql ? `${listCondition}, ${listEager}` : '';
+    const serviceListArgs = [filtered ? 'condition' : undefined, quarkusEagerload ? 'eagerload' : undefined].filter(Boolean);
 _%>
 <%_ if (!dtoMapstruct || !quarkusViaService) { _%>
 import <%= entityAbsoluteClass %>;
@@ -61,7 +60,7 @@ import <%= packageName %>.service.PageRequest;
 import <%= packageName %>.service.Paged;
 <%_ } _%>
 <%_ if (filtered) { _%>
-import <%= packageName %>.service.criteria.EntityFilter;
+import <%= packageName %>.web.util.EntityFilter;
 <%_ } _%>
 <%_ if (paginated && entityAbsolutePackage !== packageName) { _%>
 import <%= packageName %>.web.rest.SortValidator;

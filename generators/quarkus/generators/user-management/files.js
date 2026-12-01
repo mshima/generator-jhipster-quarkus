@@ -92,14 +92,7 @@ export const userManagementFiles = {
         }),
         javaTestPackageTemplatesBlock({
             condition: ctx => ctx.authenticationTypeJwt && ctx.generateUserManagement,
-            templates: [
-                'web/rest/AccountResourceTest_jwt.java',
-                'builder/UserBuilder.java',
-                'infrastructure/EmailServerResource.java',
-                'infrastructure/InjectMailServer.java',
-                'utility/IntegrationTestBase.java',
-                'web/rest/AccountResourceIT.java',
-            ],
+            templates: ['web/rest/AccountResourceTest_jwt.java'],
         }),
         javaMainResourceTemplatesBlock({
             condition: ctx => ctx.generateUserManagement,

@@ -43,11 +43,11 @@ export default class extends BaseApplicationGenerator {
                             templates: ['web/rest/UserJWTController.java'],
                         }),
                         javaTestPackageTemplatesBlock({
-                            condition: ctx => ctx.authenticationTypeJwt && !ctx.generateUserManagement,
-                            templates: ['TestTokenProvider.java'],
+                            condition: ctx => ctx.authenticationTypeJwt,
+                            templates: ['security/jwt/TokenVerificationTest.java'],
                         }),
                         javaTestPackageTemplatesBlock({
-                            condition: ctx => ctx.authenticationTypeJwt && ctx.generateUserManagement,
+                            condition: ctx => ctx.authenticationTypeJwt && ctx.generateAuthenticationApi,
                             templates: ['web/rest/UserJWTControllerTest.java'],
                         }),
                     ],

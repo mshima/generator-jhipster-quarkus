@@ -17,6 +17,7 @@
  * limitations under the License.
  */
 import BaseApplicationGenerator from 'generator-jhipster/generators/base-application';
+import { mutateData } from 'generator-jhipster/utils';
 
 import { userManagementFiles } from './files.js';
 
@@ -27,6 +28,30 @@ import { userManagementFiles } from './files.js';
 export default class extends BaseApplicationGenerator {
     async beforeQueue() {
         await this.dependsOnJHipster('jhipster-quarkus:quarkus:bootstrap');
+    }
+
+    get [BaseApplicationGenerator.PREPARING_EACH_ENTITY]() {
+        return this.asPreparingEachEntityTaskGroup({
+            authorityAuthorities({ application, entity }) {
+                if (!entity.builtInAuthority) {
+                    return;
+                }
+                // The entity Authority is an entity of the administrator: its writes ask its authorities, ROLE_ADMIN
+                // by default, and its reads these or its read authorities
+                const namesOf = value =>
+                    String(value ?? '')
+                        .split(',')
+                        .map(name => name.trim())
+                        .filter(Boolean);
+                const writeAuthorities = namesOf(entity.entityAuthority);
+                const write = writeAuthorities.length > 0 ? writeAuthorities : ['ROLE_ADMIN'];
+                mutateData(application, {
+                    __override__: true,
+                    quarkusAuthorityWriteAuthorities: write,
+                    quarkusAuthorityReadAuthorities: [...new Set([...write, ...namesOf(entity.entityReadAuthority)])],
+                });
+            },
+        });
     }
 
     get [BaseApplicationGenerator.WRITING]() {

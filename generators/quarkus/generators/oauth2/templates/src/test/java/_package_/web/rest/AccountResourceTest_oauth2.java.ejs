@@ -16,83 +16,59 @@
  See the License for the specific language governing permissions and
  limitations under the License.
 -%>
-package <%=packageName%>.web.rest;
+package <%= packageName %>.web.rest;
 
-import <%=packageName%>.TestUtil;
-import <%=packageName%>.web.rest.vm.UserVM;
-import <%=packageName%>.infrastructure.MockOidcServerTestResource;
-import io.quarkus.test.common.QuarkusTestResource;
-import io.quarkus.test.junit.QuarkusTest;
-import io.restassured.RestAssured;
-import io.restassured.common.mapper.TypeRef;
-import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Test;
-<%_ if (databaseType === 'mongodb') { _%>
-import io.mongock.driver.mongodb.sync.v4.driver.MongoSync4Driver;
-import io.mongock.runner.standalone.MongockStandalone;
-import com.mongodb.client.MongoClient;
-<%_ } _%>
-
+import static <%= packageName %>.TestUtil.as;
+import static <%= packageName %>.TestUtil.asAdmin;
 import static io.restassured.RestAssured.given;
-import static io.restassured.config.ObjectMapperConfig.objectMapperConfig;
-import static jakarta.ws.rs.core.MediaType.APPLICATION_JSON;
-import static jakarta.ws.rs.core.Response.Status.OK;
-import static jakarta.ws.rs.core.Response.Status.UNAUTHORIZED;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import <%= packageName %>.infrastructure.MockOidcServerTestResource;
+import io.quarkus.test.common.QuarkusTestResource;
+import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.response.Response;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Tests of the account of a user of the provider: read from its token.
+ */
 @QuarkusTest
-@QuarkusTestResource(value = MockOidcServerTestResource.class, restrictToAnnotatedClass = true)
+@QuarkusTestResource(MockOidcServerTestResource.class)
 public class AccountResourceTest {
-
-    private static final TypeRef<UserVM> ENTITY_TYPE = new TypeRef<>() {
-    };
-
-    <%_ if (databaseType === 'mongodb') { _%>
-    @Inject
-    MongoClient mongoClient;
-
-    @ConfigProperty(name = "quarkus.mongodb.database")
-    String databaseName;
-
-    @BeforeEach
-    public void databaseFixture() {
-        mongoClient.getDatabase(databaseName).drop();
-
-        MongockStandalone
-            .builder()
-            .setDriver(MongoSync4Driver.withDefaultLock(mongoClient, databaseName))
-            .addChangeLogsScanPackage("<%=packageName%>.config.dbmigrations")
-            .buildRunner()
-            .execute();
-    }
-<%_ } _%>
-
-    @BeforeAll
-    static void jsonMapper() {
-        RestAssured.config =
-            RestAssured.config().objectMapperConfig(objectMapperConfig().defaultObjectMapper(TestUtil.jsonbObjectMapper()));
-    }
 
     @Test
     public void testGetExistingAccount() {
-        var user = given()
-            .auth()
-            .preemptive()
-            .oauth2(TestUtil.getAdminToken())
-            .contentType(APPLICATION_JSON)
-            .accept(APPLICATION_JSON)
-            .when()
-            .get("/api/account")
-            .then()
-            .statusCode(OK.getStatusCode())
-            .extract().as(ENTITY_TYPE);
+        Response response = asAdmin().get("/api/account");
 
-        assertThat(user.getLogin()).isEqualTo("admin");
-
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.jsonPath().getString("login")).isEqualTo("admin");
+        assertThat(response.jsonPath().getBoolean("activated")).isTrue();
+        assertThat(response.jsonPath().getList("authorities", String.class)).containsExactlyInAnyOrder("ROLE_ADMIN", "ROLE_USER");
     }
 
     @Test
-    public void testGetUnknownAccount() {
-        given().contentType(APPLICATION_JSON).accept(APPLICATION_JSON).get("/api/account").then().statusCode(UNAUTHORIZED.getStatusCode());
+    public void testGetAccountOfAUser() {
+        Response response = as("a-user", "ROLE_USER").get("/api/account");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.jsonPath().getString("login")).isEqualTo("a-user");
+        assertThat(response.jsonPath().getList("authorities", String.class)).containsExactly("ROLE_USER");
+    }
+
+    @Test
+    public void testNonAuthenticatedUser() {
+        Response response = given().get("/api/account");
+
+        assertThat(response.statusCode()).isEqualTo(401);
+        assertThat(response.header("WWW-Authenticate")).startsWith("Bearer");
+    }
+
+    @Test
+    public void testAuthInfoIsPublic() {
+        Response response = given().get("/api/auth-info");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.jsonPath().getString("issuer")).isNotBlank();
+        assertThat(response.jsonPath().getString("clientId")).isNotBlank();
     }
 }

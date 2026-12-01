@@ -16,7 +16,7 @@
  See the License for the specific language governing permissions and
  limitations under the License.
 -%>
-package <%=packageName%>.infrastructure;
+package <%= packageName %>.infrastructure;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.client.WireMock;
@@ -58,6 +58,13 @@ public class MockOidcServerTestResource implements QuarkusTestResourceLifecycleM
         return key;
     }
 
+    /** A token of the provider with these claims, signed with its key. */
+    public static String sign(Map<String, Object> claims) {
+        var key = getJwk();
+        var builder = Jwt.claims(claims);
+        return builder.jws().keyId(key.getKeyId()).sign(key.getPrivateKey());
+    }
+
     public static String getAccessToken(String username, Set<String> groups) {
         var key = getJwk();
         return Jwt.preferredUserName(username)
@@ -74,41 +81,42 @@ public class MockOidcServerTestResource implements QuarkusTestResourceLifecycleM
         server = new WireMockServer();
         server.start();
         WireMock.stubFor(
-            get(urlEqualTo("/jhipster-mock-oidc/.well-known/openid-configuration"))
-                .willReturn(aResponse()
+            get(urlEqualTo("/jhipster-mock-oidc/.well-known/openid-configuration")).willReturn(
+                aResponse()
                     .withHeader("Content-Type", MediaType.APPLICATION_JSON)
-                    .withBody(Json.object()
-                        .put("token_endpoint", server.baseUrl() + "/token")
-                        .put("token_introspection_endpoint", server.baseUrl() + "/introspect")
-                        .put("jwks_uri", server.baseUrl() + "/jwks")
-                        .put("userinfo_endpoint", server.baseUrl() + "/userinfo")
-                        .build()
-                    )));
+                    .withBody(
+                        Json.object()
+                            .put("token_endpoint", server.baseUrl() + "/token")
+                            .put("token_introspection_endpoint", server.baseUrl() + "/introspect")
+                            .put("jwks_uri", server.baseUrl() + "/jwks")
+                            .put("userinfo_endpoint", server.baseUrl() + "/userinfo")
+                            .build()
+                    )
+            )
+        );
 
         WireMock.stubFor(
-            get(urlEqualTo("/jwks"))
-                .willReturn(aResponse()
-                    .withHeader("Content-Type", MediaType.APPLICATION_JSON)
-                    .withBody(new JsonWebKeySet(getJwk()).toJson())));
+            get(urlEqualTo("/jwks")).willReturn(
+                aResponse().withHeader("Content-Type", MediaType.APPLICATION_JSON).withBody(new JsonWebKeySet(getJwk()).toJson())
+            )
+        );
 
         WireMock.stubFor(
-            get(urlEqualTo("/userinfo"))
-                .willReturn(
-                    aResponse().withHeader("Content-Type", MediaType.APPLICATION_JSON).withBody(
-                        "{\"groups\":[\"ROLE_ADMIN\"]}")
-        ));
+            get(urlEqualTo("/userinfo")).willReturn(
+                aResponse().withHeader("Content-Type", MediaType.APPLICATION_JSON).withBody("{\"groups\":[\"ROLE_ADMIN\"]}")
+            )
+        );
 
         log.info("Mock OIDC server started: {}", server.baseUrl());
-        return Map.of(
-            "quarkus.oidc.auth-server-url", server.baseUrl() + "/jhipster-mock-oidc"
-        );
+        return Map.of("quarkus.oidc.auth-server-url", server.baseUrl() + "/jhipster-mock-oidc");
     }
 
     @Override
     public synchronized void stop() {
         if (server != null) {
+            String baseUrl = server.baseUrl();
             server.stop();
-            log.info("Mock OIDC was shutdown: {}", server.baseUrl());
+            log.info("Mock OIDC was shutdown: {}", baseUrl);
             server = null;
         }
     }

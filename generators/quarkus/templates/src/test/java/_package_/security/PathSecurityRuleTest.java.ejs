@@ -1,0 +1,334 @@
+<%#
+ Copyright 2020-2026 the original author or authors from the JHipster project.
+
+ This file is part of the JHipster project, see https://www.jhipster.tech/
+ for more information.
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+-%>
+<%_ // The paths outside the rules: a monolith with a client serves its pages there, and the login of OAuth2 redirects
+    const outsideTheRules = skipClient && !(authenticationTypeOauth2 && !applicationTypeMicroservice);
+_%>
+package <%= packageName %>.security;
+
+import static <%= packageName %>.TestUtil.allow;
+import static <%= packageName %>.TestUtil.asAdmin;
+import static <%= packageName %>.TestUtil.asUser;
+import static <%= packageName %>.TestUtil.problem;
+import static io.restassured.RestAssured.given;
+import static org.assertj.core.api.Assertions.assertThat;
+
+<%_ if (authenticationTypeOauth2) { _%>
+import <%= packageName %>.infrastructure.MockOidcServerTestResource;
+import io.quarkus.test.common.QuarkusTestResource;
+<%_ } _%>
+import <%= packageName %>.TestUtil;
+import io.quarkus.security.identity.SecurityIdentity;
+import io.quarkus.test.common.http.TestHTTPResource;
+import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.response.Response;
+import jakarta.inject.Inject;
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.POST;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.core.MediaType;
+import java.net.URI;
+import java.net.URL;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.util.Arrays;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Tests of the access rules by path, checked before the routing (the answer is the same whether a route exists or
+ * not), of the requests refused before them, and of {@code OPTIONS}.
+ */
+@QuarkusTest
+<%_ if (authenticationTypeOauth2) { _%>
+@QuarkusTestResource(MockOidcServerTestResource.class)
+<%_ } _%>
+public class PathSecurityRuleTest {
+
+    @TestHTTPResource("/")
+    URL base;
+
+    /** The URL of the metadata of the protected resource, in the challenges. */
+    private String metadataUrl() {
+        return "http://" + base.getHost() + ":" + base.getPort() + "/.well-known/oauth-protected-resource";
+    }
+
+    @Test
+    public void anonymousIsUnauthorized() {
+        for (String path : List.of(
+            "/api/path-security-test",
+            "/api/nothing",
+            "/api/admin/nothing",
+            "/management/nothing",
+            "/v3/api-docs"<% if (outsideTheRules) { %>,
+            "/nothing",
+            "/",
+            "/index.html",
+            "/swagger-ui/index.html"<% } %>
+        )) {
+            Response response = given().redirects().follow(false).get(path);
+
+            assertThat(response.statusCode()).as(path).isEqualTo(401);
+            assertThat(response.header("WWW-Authenticate"))
+                .as(path)
+                .isEqualTo("Bearer resource_metadata=\"" + metadataUrl() + "\"");
+        }
+    }
+
+    @Test
+    public void forwardedHeadersAreIgnored() {
+        Response response = given()
+            .header("X-Forwarded-Host", "other.domain.com")
+            .header("X-Forwarded-Proto", "https")
+            .header("Forwarded", "host=other.domain.com;proto=https")
+            .get("/api/path-security-test");
+
+        assertThat(response.statusCode()).isEqualTo(401);
+        assertThat(response.header("WWW-Authenticate")).isEqualTo("Bearer resource_metadata=\"" + metadataUrl() + "\"");
+    }
+
+    @Test
+    public void invalidTokenIsUnauthorized() {
+        // Also on a public path
+        for (String path : List.of("/management/info", "/api/path-security-test")) {
+            Response response = given().header("Authorization", "Bearer invalid").get(path);
+
+            assertThat(response.statusCode()).as(path).isEqualTo(401);
+            assertThat(response.header("WWW-Authenticate"))
+                .as(path)
+                .startsWith("Bearer error=\"invalid_token\", error_description=\"The access token is invalid\"")
+                .contains("error_uri=\"https://tools.ietf.org/html/rfc6750#section-3.1\"")
+                .contains("resource_metadata=\"" + metadataUrl() + "\"");
+        }
+    }
+
+    @Test
+    public void publicPathIsOpen() {
+        for (String path : List.of(
+            "/management/info",
+            "/management/health",
+            "/management/health/liveness",
+            "/management/health/readiness"
+        )) {
+            assertThat(given().get(path).statusCode()).as(path).isEqualTo(200);
+        }
+    }
+
+    @Test
+    public void protectedResourceMetadataIsOpen() {
+        Response response = given().get("/.well-known/oauth-protected-resource");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.jsonPath().getString("resource")).isEqualTo("http://" + base.getHost() + ":" + base.getPort());
+        assertThat(response.jsonPath().getList("bearer_methods_supported")).containsExactly("header");
+        assertThat(response.jsonPath().getBoolean("tls_client_certificate_bound_access_tokens")).isFalse();
+        assertThat(response.header("Cache-Control")).isEqualTo("no-cache, no-store, max-age=0, must-revalidate");
+    }
+
+    @Test
+    public void protectedResourceMetadataOfAResourceIsOpen() {
+        // Also with an invalid token
+        Response response = given()
+            .header("Authorization", "Bearer invalid")
+            .get("/.well-known/oauth-protected-resource/api/path-security-test");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.jsonPath().getString("resource")).isEqualTo(
+            "http://" + base.getHost() + ":" + base.getPort() + "/api/path-security-test"
+        );
+    }
+
+    @Test
+    public void otherWellKnownPathsAreUnauthorized() {
+<%_ if (outsideTheRules) { _%>
+        for (String path : List.of("/.well-known/openid-configuration", "/.well-known/oauth-authorization-server")) {
+            assertThat(given().get(path).statusCode()).as(path).isEqualTo(401);
+        }
+<%_ } _%>
+        assertThat(given().post("/.well-known/oauth-protected-resource").statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    public void userIsAllowedOnApi() {
+        Response response = asUser().get("/api/path-security-test");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.asString()).isEqualTo("user");
+    }
+
+    @Test
+    public void userIsForbiddenOnAdminPathsAndOutsideTheRules() {
+        for (String path : List.of(
+            "/api/admin/path-security-test",
+            "/api/admin/nothing",
+            "/management/nothing",
+            "/v3/api-docs"<% if (outsideTheRules) { %>,
+            "/nothing"<% } %>
+        )) {
+            Response response = asUser().get(path);
+
+            assertThat(response.statusCode()).as(path).isEqualTo(403);
+            assertThat(response.header("WWW-Authenticate"))
+                .as(path)
+                .isEqualTo(
+                    "Bearer error=\"insufficient_scope\", " +
+                        "error_description=\"The request requires higher privileges than provided by the access token.\", " +
+                        "error_uri=\"https://tools.ietf.org/html/rfc6750#section-3.1\""
+                );
+        }
+    }
+
+    @Test
+    public void adminIsAllowedOnAdminPaths() {
+        Response response = asAdmin().get("/api/admin/path-security-test");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.asString()).isEqualTo("admin");
+    }
+<%_ if (outsideTheRules) { _%>
+
+    @Test
+    public void adminIsForbiddenOutsideTheRules() {
+        for (String path : List.of("/nothing", "/index.html", "/swagger-ui/index.html")) {
+            assertThat(asAdmin().get(path).statusCode()).as(path).isEqualTo(403);
+        }
+    }
+<%_ } _%>
+
+    @Test
+    public void missingRouteIsNotFound() {
+        for (String path : List.of("/api/nothing", "/api/admin/nothing")) {
+            Response response = asAdmin().get(path);
+
+            assertThat(response.statusCode()).as(path).isEqualTo(404);
+            assertThat(problem(response).get("message")).as(path).isEqualTo("error.http.404");
+            assertThat(problem(response).get("path")).as(path).isEqualTo(path);
+        }
+    }
+
+    /** A request of a path as it is, which no client library normalizes. */
+    private HttpResponse<String> raw(String path, String token) throws Exception {
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://" + base.getHost() + ":" + base.getPort() + path));
+        if (token != null) {
+            request.header("Authorization", "Bearer " + token);
+        }
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        }
+    }
+
+    @Test
+    public void pathOutOfItsNormalFormIsABadRequest() throws Exception {
+        // With or without authentication, before the rules
+        for (String path : List.of(
+            "/api/path-security-test%2fa",
+            "/api/path-security-test%2Fa",
+            "/api/path-security-test%25",
+            "/api/path-security-test%3b",
+            "/api/path-security-test%5c",
+            "/api/%2e/path-security-test",
+            "/api/path-security-test;a=b",
+            "/api//path-security-test",
+            "/api/./path-security-test",
+            "/api/admin/../path-security-test"
+        )) {
+            for (String token : Arrays.asList(null, TestUtil.token("admin", "ROLE_ADMIN", "ROLE_USER"))) {
+                HttpResponse<String> response = raw(path, token);
+
+                assertThat(response.statusCode()).as(path).isEqualTo(400);
+                assertThat(response.body()).as(path).contains("\"message\":\"error.http.400\"");
+            }
+        }
+    }
+
+    @Test
+    public void contentTypeThatIsNotAMediaTypeIsUnsupported() {
+        Response response = asAdmin().header("Content-Type", "nonsense").body("{}".getBytes()).post("/api/path-security-test");
+
+        assertThat(response.statusCode()).isEqualTo(415);
+        assertThat(problem(response).get("message")).isEqualTo("error.http.415");
+    }
+
+    @Test
+    public void methodNotAllowedTellsTheMethodsOfTheRoute() {
+        Response response = asAdmin().delete("/api/path-security-test");
+
+        assertThat(response.statusCode()).isEqualTo(405);
+        assertThat(problem(response).get("message")).isEqualTo("error.http.405");
+        assertThat(allow(response)).contains("GET", "POST").doesNotContain("DELETE");
+    }
+
+    @Test
+    public void optionsOfAnonymousIsUnauthorized() {
+        Response response = given().options("/api/path-security-test");
+
+        assertThat(response.statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    public void optionsOfAPublicPathTellsItsMethods() {
+        Response response = given().options("/management/info");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(allow(response)).contains("GET", "OPTIONS");
+    }
+
+    @Test
+    public void optionsTellsTheMethodsOfARoute() {
+        Response response = asUser().options("/api/path-security-test");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.asString()).isEmpty();
+        assertThat(allow(response)).containsExactlyInAnyOrder("GET", "HEAD", "OPTIONS", "POST");
+    }
+
+    @Test
+    public void optionsOfAMissingRouteIsNotFound() {
+        Response response = asUser().options("/api/nothing");
+
+        assertThat(response.statusCode()).isEqualTo(404);
+        assertThat(problem(response).get("message")).isEqualTo("error.http.404");
+    }
+
+    /** The routes of the tests: one for any user of the API, one for an administrator. */
+    @Path("/api")
+    public static class PathSecurityTestResource {
+
+        @Inject
+        SecurityIdentity identity;
+
+        @GET
+        @Path("/path-security-test")
+        public String user() {
+            return identity.getPrincipal().getName();
+        }
+
+        @POST
+        @Path("/path-security-test")
+        @Consumes(MediaType.APPLICATION_JSON)
+        public void post(String body) {}
+
+        @GET
+        @Path("/admin/path-security-test")
+        public String admin() {
+            return identity.getPrincipal().getName();
+        }
+    }
+}

@@ -1,0 +1,216 @@
+<%#
+ Copyright 2020-2026 the original author or authors from the JHipster project.
+
+ This file is part of the JHipster project, see https://www.jhipster.tech/
+ for more information.
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+-%>
+package <%= packageName %>.config;
+
+import static <%= packageName %>.TestUtil.asUser;
+import static io.restassured.RestAssured.given;
+import static org.assertj.core.api.Assertions.assertThat;
+
+<%_ if (authenticationTypeOauth2) { _%>
+import <%= packageName %>.infrastructure.MockOidcServerTestResource;
+import io.quarkus.test.common.QuarkusTestResource;
+<%_ } _%>
+import io.quarkus.test.common.http.TestHTTPResource;
+import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.junit.QuarkusTestProfile;
+import io.quarkus.test.junit.TestProfile;
+import io.restassured.response.Response;
+import io.restassured.specification.RequestSpecification;
+import java.net.URL;
+import java.util.List;
+import java.util.Map;
+import org.eclipse.microprofile.config.ConfigProvider;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Tests of the cross-origin requests ({@link CorsFilter}) of an application with allowed origins, the ones of the
+ * development.
+ */
+@QuarkusTest
+@TestProfile(CorsTest.WithOrigins.class)
+<%_ if (authenticationTypeOauth2) { _%>
+@QuarkusTestResource(MockOidcServerTestResource.class)
+<%_ } _%>
+public class CorsTest {
+
+    private static final String ALLOWED_ORIGIN = "http://localhost:8100";
+    private static final String ALLOWED_BY_PATTERN = "https://my-space.githubpreview.dev";
+    private static final String REFUSED_ORIGIN = "http://other.domain.com";
+    private static final String VARY = "Origin, Access-Control-Request-Method, Access-Control-Request-Headers";
+
+    /** The origins of the development, and the headers the clients read. */
+    public static class WithOrigins implements QuarkusTestProfile {
+
+        @Override
+        public Map<String, String> getConfigOverrides() {
+            return Map.of(
+                "jhipster.cors.allowed-origins",
+                ALLOWED_ORIGIN + ",https://localhost:8100",
+                "jhipster.cors.allowed-origin-patterns",
+                "https://*.githubpreview.dev",
+                "jhipster.cors.allowed-methods",
+                "*",
+                "jhipster.cors.allowed-headers",
+                "*",
+                "jhipster.cors.exposed-headers",
+                "Authorization,Link,X-Total-Count,X-${application.name}-alert,X-${application.name}-error,X-${application.name}-params",
+                "jhipster.cors.allow-credentials",
+                "true",
+                "jhipster.cors.max-age",
+                "1800"
+            );
+        }
+    }
+
+    @TestHTTPResource("/")
+    URL base;
+
+    private static String exposedHeaders() {
+        String name = ConfigProvider.getConfig().getValue("application.name", String.class);
+        return "Authorization, Link, X-Total-Count, X-" + name + "-alert, X-" + name + "-error, X-" + name + "-params";
+    }
+
+    private static RequestSpecification preflight(String origin, String method, String headers) {
+        RequestSpecification request = given().header("Origin", origin).header("Access-Control-Request-Method", method);
+        return headers == null ? request : request.header("Access-Control-Request-Headers", headers);
+    }
+
+    private static void assertNoCorsHeader(Response response) {
+        assertThat(response.headers().asList()).noneMatch(header -> header.getName().toLowerCase().startsWith("access-control-"));
+    }
+
+    @Test
+    public void preflightOfAnAllowedOriginIsAnsweredBeforeTheAuthentication() {
+        // The same answer whether the route exists or not
+        for (String path : List.of("/api/account", "/api/nothing", "/management/info", "/management/nothing", "/v3/api-docs")) {
+            Response response = preflight(ALLOWED_ORIGIN, "POST", "authorization,content-type").options(path);
+
+            assertThat(response.statusCode()).as(path).isEqualTo(200);
+            assertThat(response.asString()).as(path).isEmpty();
+            assertThat(response.header("Access-Control-Allow-Origin")).isEqualTo(ALLOWED_ORIGIN);
+            assertThat(response.header("Access-Control-Allow-Credentials")).isEqualTo("true");
+            assertThat(response.header("Access-Control-Allow-Methods")).isEqualTo("POST");
+            assertThat(response.header("Access-Control-Allow-Headers")).isEqualTo("authorization, content-type");
+            assertThat(response.header("Access-Control-Expose-Headers")).isEqualTo(exposedHeaders());
+            assertThat(response.header("Access-Control-Max-Age")).isEqualTo("1800");
+            assertThat(response.header("Vary")).isEqualTo(VARY);
+        }
+    }
+
+    @Test
+    public void preflightOfAnOriginAllowedByAPattern() {
+        Response response = preflight(ALLOWED_BY_PATTERN, "GET", null).options("/api/account");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.header("Access-Control-Allow-Origin")).isEqualTo(ALLOWED_BY_PATTERN);
+        assertThat(response.header("Access-Control-Allow-Methods")).isEqualTo("GET");
+        assertThat(response.header("Access-Control-Allow-Headers")).isNull();
+    }
+
+    @Test
+    public void preflightOfAnotherOriginHasNoCorsHeader() {
+        for (String path : List.of("/api/account", "/api/nothing", "/management/nothing")) {
+            Response response = preflight(REFUSED_ORIGIN, "GET", "authorization").options(path);
+
+            assertThat(response.statusCode()).as(path).isEqualTo(403);
+            assertNoCorsHeader(response);
+        }
+    }
+
+    @Test
+    public void preflightOutOfTheCorsPathsHasNoCorsHeader() {
+        for (String origin : List.of(ALLOWED_ORIGIN, REFUSED_ORIGIN)) {
+            Response response = preflight(origin, "GET", null).options("/nothing");
+
+            assertThat(response.statusCode()).as(origin).isEqualTo(200);
+            assertThat(response.asString()).isEmpty();
+            assertNoCorsHeader(response);
+        }
+    }
+
+    @Test
+    public void requestOfAnAllowedOriginHasTheCorsHeaders() {
+        Response response = asUser().header("Origin", ALLOWED_ORIGIN).get("/management/info");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.header("Access-Control-Allow-Origin")).isEqualTo(ALLOWED_ORIGIN);
+        assertThat(response.header("Access-Control-Allow-Credentials")).isEqualTo("true");
+        assertThat(response.header("Access-Control-Expose-Headers")).isEqualTo(exposedHeaders());
+        assertThat(response.header("Vary")).contains("Origin");
+        assertThat(response.header("Access-Control-Allow-Methods")).isNull();
+        assertThat(response.header("Access-Control-Max-Age")).isNull();
+    }
+
+    @Test
+    public void refusedRequestOfAnAllowedOriginHasTheCorsHeaders() {
+        // Not authenticated, on a route and on a missing one
+        for (String path : List.of("/api/account", "/api/nothing")) {
+            Response response = given().header("Origin", ALLOWED_ORIGIN).get(path);
+
+            assertThat(response.statusCode()).as(path).isEqualTo(401);
+            assertThat(response.header("Access-Control-Allow-Origin")).as(path).isEqualTo(ALLOWED_ORIGIN);
+            assertThat(response.header("Access-Control-Allow-Credentials")).as(path).isEqualTo("true");
+            assertThat(response.header("Access-Control-Expose-Headers")).as(path).isEqualTo(exposedHeaders());
+        }
+        // A missing route, authenticated
+        Response response = asUser().header("Origin", ALLOWED_ORIGIN).get("/api/nothing");
+
+        assertThat(response.statusCode()).isEqualTo(404);
+        assertThat(response.header("Access-Control-Allow-Origin")).isEqualTo(ALLOWED_ORIGIN);
+    }
+
+    @Test
+    public void requestOfAnotherOriginIsRefusedWithoutCorsHeader() {
+        Response response = asUser().header("Origin", REFUSED_ORIGIN).get("/management/info");
+
+        assertThat(response.statusCode()).isEqualTo(403);
+        assertNoCorsHeader(response);
+    }
+
+    @Test
+    public void requestOfTheOriginOfTheApplicationIsNotACorsRequest() {
+        Response response = asUser()
+            .header("Origin", "http://" + base.getHost() + ":" + base.getPort())
+            .get("/management/info");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertNoCorsHeader(response);
+    }
+
+    @Test
+    public void requestWithoutOriginHasNoCorsHeader() {
+        Response response = asUser().get("/management/info");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertNoCorsHeader(response);
+    }
+
+    @Test
+    public void requestOfAnotherOriginForwardedAsTheApplicationIsRefused() {
+        Response response = asUser()
+            .header("Origin", REFUSED_ORIGIN)
+            .header("X-Forwarded-Host", "other.domain.com")
+            .header("X-Forwarded-Proto", "http")
+            .header("Forwarded", "host=other.domain.com;proto=http")
+            .get("/management/info");
+
+        assertThat(response.statusCode()).isEqualTo(403);
+        assertNoCorsHeader(response);
+    }
+}

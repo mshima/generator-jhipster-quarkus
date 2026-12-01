@@ -67,7 +67,12 @@ export const serverFiles = {
             ],
         }),
         javaTestPackageTemplatesBlock({
-            templates: ['config/mock/JHipsterPropertiesMock.java', 'config/LocalDateProviderTest.java'],
+            templates: [
+                'config/LocalDateProviderTest.java',
+                'config/CorsTest.java',
+                'config/CorsWithoutOriginsTest.java',
+                'config/SecretSamplesTest.java',
+            ],
         }),
     ],
     security: [
@@ -81,6 +86,9 @@ export const serverFiles = {
                 'security/SecurityHeaders.java',
             ],
         }),
+        javaTestPackageTemplatesBlock({
+            templates: ['security/PathSecurityRuleTest.java', 'security/SecurityHeadersTest.java'],
+        }),
     ],
     management: [
         javaMainPackageTemplatesBlock({
@@ -92,7 +100,7 @@ export const serverFiles = {
             ],
         }),
         javaTestPackageTemplatesBlock({
-            templates: ['web/rest/ManagementInfoResourceTest.java'],
+            templates: ['web/rest/ManagementEndpointSensitivityTest.java'],
         }),
         // The endpoints of the admin screens of the client
         javaMainPackageTemplatesBlock({
@@ -120,7 +128,7 @@ export const serverFiles = {
                 // The errors of the requests and of the entities, which the translator answers in any application
                 'web/rest/errors/InvalidCriteriaException.java',
                 'web/rest/errors/InvalidParameterException.java',
-                'web/rest/errors/RelatedEntityNotFoundException.java',
+                'repository/RelatedEntityNotFoundException.java',
                 'web/rest/errors/UnreadableBodyException.java',
             ],
         }),

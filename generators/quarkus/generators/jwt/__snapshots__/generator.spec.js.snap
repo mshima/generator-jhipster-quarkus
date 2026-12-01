@@ -14,6 +14,9 @@ exports[`SubGenerator quarkus:jwt of quarkus JHipster blueprint > run > should s
   "src/main/java/com/mycompany/myapp/web/rest/UserJWTController.java": {
     "stateCleared": "modified",
   },
+  "src/test/java/com/mycompany/myapp/security/jwt/TokenVerificationTest.java": {
+    "stateCleared": "modified",
+  },
   "src/test/java/com/mycompany/myapp/web/rest/UserJWTControllerTest.java": {
     "stateCleared": "modified",
   },

@@ -26,6 +26,10 @@ export const entityQuarkusFiles = {
         javaTestPackageTemplatesBlock({
             templates: ['_entityPackage_/web/rest/_entityClass_ResourceTest.java'],
         }),
+        javaTestPackageTemplatesBlock({
+            condition: generator => generator.quarkusWriteAuthorities.length > 0 || generator.quarkusReadAuthorities.length > 0,
+            templates: ['_entityPackage_/web/rest/_entityClass_ResourceAuthorityTest.java'],
+        }),
         javaMainPackageTemplatesBlock({
             condition: generator => generator.service === 'serviceImpl',
             templates: ['_entityPackage_/service/_entityClass_Service.java', '_entityPackage_/service/impl/_entityClass_ServiceImpl.java'],

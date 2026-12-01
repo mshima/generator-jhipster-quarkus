@@ -171,6 +171,17 @@ export default class extends BaseApplicationGenerator {
                                       ),
                         );
                     }
+                    if (entity.dtoMapstruct && application.generateBuiltInUserEntity) {
+                        // Created without CDI in its test, the mapper is given the mapper of the users it uses
+                        this.editFile(`${testFolder}service/mapper/${entity.entityClass}MapperTest.java`, content =>
+                            content
+                                .replace(
+                                    `new ${entity.entityClass}MapperImpl()`,
+                                    `TestUtil.withUserMapper(new ${entity.entityClass}MapperImpl())`,
+                                )
+                                .replace('\nimport org.junit', `\nimport ${application.packageName}.TestUtil;\nimport org.junit`),
+                        );
+                    }
                     this.editFile(`${testFolder}domain/${entity.persistClass}Test.java`, testUtil);
                 }
             },

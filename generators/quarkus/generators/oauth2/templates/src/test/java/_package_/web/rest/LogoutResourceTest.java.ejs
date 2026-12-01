@@ -16,11 +16,11 @@
  See the License for the specific language governing permissions and
  limitations under the License.
 -%>
-package <%=packageName%>.web.rest;
+package <%= packageName %>.web.rest;
 
-import <%=packageName%>.TestUtil;
-<%_ if (authenticationType === 'oauth2') {_%>
-import <%=packageName%>.infrastructure.MockOidcServerTestResource;
+import <%= packageName %>.TestUtil;
+<%_ if (authenticationType === 'oauth2') { _%>
+import <%= packageName %>.infrastructure.MockOidcServerTestResource;
 import io.quarkus.test.common.QuarkusTestResource;
 <%_ } _%>
 import io.quarkus.oidc.IdToken;
@@ -41,8 +41,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 @QuarkusTest
-<%_ if (authenticationType === 'oauth2') {_%>
-@QuarkusTestResource(value = MockOidcServerTestResource.class, restrictToAnnotatedClass = true)
+<%_ if (authenticationType === 'oauth2') { _%>
+@QuarkusTestResource(MockOidcServerTestResource.class)
 <%_ } _%>
 public class LogoutResourceTest {
 
@@ -70,7 +70,7 @@ public class LogoutResourceTest {
         var jsonPath = given()
             .auth()
             .preemptive()
-            .oauth2(TestUtil.getAdminToken())
+            .oauth2(TestUtil.token("admin", "ROLE_ADMIN", "ROLE_USER"))
             .contentType(APPLICATION_JSON)
             .accept(APPLICATION_JSON)
             .header("origin", ORIGIN_HEADER)
@@ -81,8 +81,9 @@ public class LogoutResourceTest {
             .extract()
             .jsonPath();
 
-        assertThat(jsonPath.getString("logoutUrl"))
-            .isEqualTo(logoutEndpoint + "?id_token_hint=" + rawIdToken + "&post_logout_redirect_uri=" + ORIGIN_HEADER);
+        assertThat(jsonPath.getString("logoutUrl")).isEqualTo(
+            logoutEndpoint + "?id_token_hint=" + rawIdToken + "&post_logout_redirect_uri=" + ORIGIN_HEADER
+        );
     }
 
     @Test
@@ -93,7 +94,7 @@ public class LogoutResourceTest {
         var jsonPath = given()
             .auth()
             .preemptive()
-            .oauth2(TestUtil.getAdminToken())
+            .oauth2(TestUtil.token("admin", "ROLE_ADMIN", "ROLE_USER"))
             .contentType(APPLICATION_JSON)
             .accept(APPLICATION_JSON)
             .header("origin", ORIGIN_HEADER)
@@ -104,7 +105,6 @@ public class LogoutResourceTest {
             .extract()
             .jsonPath();
 
-        assertThat(jsonPath.getString("logoutUrl")).
-            isEqualTo(issuerUrl + "/v2/logout?client_id=dummy&returnTo=" + ORIGIN_HEADER);
+        assertThat(jsonPath.getString("logoutUrl")).isEqualTo(issuerUrl + "/v2/logout?client_id=dummy&returnTo=" + ORIGIN_HEADER);
     }
 }

@@ -38,7 +38,7 @@ import <%= packageName %>.service.IdGenerator;
 import <%= packageName %>.service.PageRequest;
 import <%= packageName %>.service.Paged;
 <%_ if (quarkusRelationships.length > 0) { _%>
-import <%= packageName %>.web.rest.errors.RelatedEntityNotFoundException;
+import <%= packageName %>.repository.RelatedEntityNotFoundException;
 <%_ } _%>
 import io.quarkus.mongodb.panache.PanacheMongoRepositoryBase;
 import io.quarkus.panache.common.Page;

@@ -129,11 +129,12 @@ public class AccountResource {
      * {@code GET /activate} : activates a registered user.
      *
      * @param key the activation key.
+     * @return {@code 200 (OK)}, without body.
      * @throws AccountResourceException {@code 400 (Bad Request)} if no user has the key.
      */
     @GET
     @Path("/activate")
-    public void activateAccount(@QueryParam("key") String key) {
+    public Response activateAccount(@QueryParam("key") String key) {
         if (key == null) {
             throw new ProblemException(Problem.of(400).detail("Required request parameter 'key' is not present"));
         }
@@ -141,6 +142,7 @@ public class AccountResource {
         if (user.isEmpty()) {
             throw new AccountResourceException("No user was found for this activation key");
         }
+        return Response.ok().build();
     }
   <%_ } _%>
 
@@ -181,7 +183,13 @@ public class AccountResource {
         if (userRepository.findOneByLogin(userLogin).isEmpty()) {
             throw new AccountResourceException("User could not be found");
         }
-        userService.updateUser(userDTO.getFirstName(), userDTO.getLastName(), userDTO.getEmail(), userDTO.getLangKey(), userDTO.getImageUrl());
+        userService.updateUser(
+            userDTO.getFirstName(),
+            userDTO.getLastName(),
+            userDTO.getEmail(),
+            userDTO.getLangKey(),
+            userDTO.getImageUrl()
+        );
         return Response.ok().build();
     }
 

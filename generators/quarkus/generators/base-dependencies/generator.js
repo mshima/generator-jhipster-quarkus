@@ -161,6 +161,10 @@ export default class extends BaseApplicationGenerator {
         return this.asPostWritingTaskGroup({
             quarkusMaven({ application, source }) {
                 if (!application.buildToolMaven) return;
+                // The schema of the pom by https: the checkstyle of the build refuses an http URL
+                this.editFile('pom.xml', content =>
+                    content.replace('http://maven.apache.org/xsd/maven-4.0.0.xsd', 'https://maven.apache.org/xsd/maven-4.0.0.xsd'),
+                );
                 const { javaDependencies } = application;
                 source.addMavenDefinition({
                     properties: [{ property: 'git-commit-id-plugin.version', value: javaDependencies['git-commit-id-plugin'] }],

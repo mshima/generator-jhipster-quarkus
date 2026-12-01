@@ -16,48 +16,179 @@
  See the License for the specific language governing permissions and
  limitations under the License.
 -%>
-package <%=packageName%>;
+package <%= packageName %>;
 
-import static <%=packageName%>.config.Constants.DATE_TIME_FORMAT;
-<%_ if(generateUserManagement) { _%>
 import static io.restassured.RestAssured.given;
-import static jakarta.ws.rs.core.Response.Status.OK;
-import static org.hamcrest.Matchers.*;
-<%_ } _%>
 import static org.assertj.core.api.Assertions.assertThat;
 
-<%_ if(!skipUserManagement) { _%>
-import <%=packageName%>.web.rest.vm.LoginVM;
+<%_ if (authenticationTypeOauth2) { _%>
+import <%= packageName %>.infrastructure.MockOidcServerTestResource;
 <%_ } _%>
-import io.restassured.mapper.ObjectMapper;
-import io.restassured.mapper.ObjectMapperDeserializationContext;
-import io.restassured.mapper.ObjectMapperSerializationContext;
-<%_ if(authenticationType === 'oauth2') { _%>
-import <%=packageName%>.infrastructure.MockOidcServerTestResource;
+<%_ if (authenticationTypeJwt) { _%>
+import <%= packageName %>.security.jwt.TokenProvider;
+import io.quarkus.security.runtime.QuarkusPrincipal;
+import io.quarkus.security.runtime.QuarkusSecurityIdentity;
 <%_ } _%>
-<%_ if(!skipUserManagement) { _%>
-import jakarta.ws.rs.core.HttpHeaders;
-import jakarta.ws.rs.core.MediaType;
+<%_ if (generateBuiltInUserEntity) { _%>
+import <%= packageName %>.service.mapper.UserMapper;
+import java.lang.reflect.Field;
 <%_ } _%>
-import tools.jackson.databind.json.JsonMapper;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
-import java.time.temporal.Temporal;
-<%_ if(authenticationType === 'oauth2') { _%>
+import io.quarkus.arc.Arc;
+import io.restassured.response.Response;
+import io.restassured.specification.RequestSpecification;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
+import java.util.Arrays;
+import java.util.Deque;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
-<%_ } _%>
+import tools.jackson.databind.ObjectMapper;
 
 /**
- * Utility class for testing REST controllers.
+ * Utility class for testing the REST resources: the requests of a user, the JSON of the application, and the problems
+ * of its answers.
  */
 public final class TestUtil {
 
-    private static DateTimeFormatter DATE_TIME_FORMATTER = DateTimeFormatter
-        .ofPattern(DATE_TIME_FORMAT)
-        .withZone(ZoneId.of("UTC"));
+    /** The login of the tests' administrator, and of the tests' user. */
+    public static final String ADMIN = "admin";
+    public static final String USER = "user";
 
-    public static String formatDateTime(Temporal temporal) {
-        return DATE_TIME_FORMATTER.format(temporal);
+    /** The records the tests created, deleted after each test. */
+    private static final Deque<Created> CREATED = new ArrayDeque<>();
+
+    private TestUtil() {}
+
+    /**
+     * A token of the application for a login and its authorities, as the application issues them<% if (authenticationTypeOauth2) { %> (here, signed by
+     * the mock OIDC server)<% } %>: the user needs not exist.
+     */
+    public static String token(String login, String... authorities) {
+<%_ if (authenticationTypeJwt) { _%>
+        QuarkusSecurityIdentity identity = QuarkusSecurityIdentity.builder()
+            .setPrincipal(new QuarkusPrincipal(login))
+            .addRoles(Set.of(authorities))
+            .build();
+        return Arc.container().instance(TokenProvider.class).get().createToken(identity, false);
+<%_ } else { _%>
+        return MockOidcServerTestResource.getAccessToken(login, Set.of(authorities));
+<%_ } _%>
+    }
+
+    /** A request of a user with these authorities. */
+    public static RequestSpecification as(String login, String... authorities) {
+        return given().header("Authorization", "Bearer " + token(login, authorities));
+    }
+
+    /** A request of the administrator. */
+    public static RequestSpecification asAdmin() {
+        return as(ADMIN, "ROLE_ADMIN", "ROLE_USER");
+    }
+
+    /** A request of a user without the authority of the administrator. */
+    public static RequestSpecification asUser() {
+        return as(USER, "ROLE_USER");
+    }
+
+    /** The JSON mapper of the application. */
+    public static ObjectMapper mapper() {
+        return Arc.container().instance(ObjectMapper.class).get();
+    }
+
+    /** A value in JSON, as the application writes it. */
+    public static String json(Object value) {
+        return mapper().writeValueAsString(value);
+    }
+
+    /** The body of an answer, read as the application reads it. */
+    public static <T> T read(Response response, Class<T> type) {
+        return mapper().readValue(response.asString(), type);
+    }
+
+    /** The body of an answer, a list, read as the application reads it. */
+    public static <T> List<T> readList(Response response, Class<T> type) {
+        return mapper().readValue(response.asString(), mapper().getTypeFactory().constructCollectionType(List.class, type));
+    }
+
+    /** The body of an answer, an object, as a map: the JSON of a record to send back. */
+    @SuppressWarnings("unchecked")
+    public static Map<String, Object> readMap(Response response) {
+        return mapper().readValue(response.asString(), LinkedHashMap.class);
+    }
+
+    /** Records a record a test created, by the URL of its list and its id, to delete it after the test. */
+    public static void created(String listUrl, Object id) {
+        CREATED.push(new Created(listUrl, id));
+    }
+
+    /** The id of a record of a list the test created, if it created one. */
+    public static Optional<Object> createdOf(String listUrl) {
+        return CREATED.stream()
+            .filter(created -> created.listUrl().equals(listUrl))
+            .map(Created::id)
+            .findFirst();
+    }
+
+    /**
+     * Deletes the records the test created, the last first: a record is deleted before the ones it refers to.
+     */
+    public static void deleteCreated() {
+        while (!CREATED.isEmpty()) {
+            Created created = CREATED.pop();
+            asAdmin()
+                .urlEncodingEnabled(false)
+                .delete(created.listUrl() + "/" + encodePathSegment(String.valueOf(created.id())));
+        }
+    }
+
+    private record Created(String listUrl, Object id) {}
+
+    private static String encodePathSegment(String segment) {
+        return URLEncoder.encode(segment, StandardCharsets.UTF_8).replace("+", "%20");
+    }
+<%_ if (generateBuiltInUserEntity) { _%>
+
+    /** The administrator, as a related record of a body: its id. */
+    public static Map<String, Object> adminUser() {
+        Response response = asAdmin().get("/api/admin/users/" + ADMIN);
+        assertThat(response.statusCode()).isEqualTo(200);
+        return Map.of("id", response.jsonPath().get("id"));
+    }
+<%_ } _%>
+
+    /** The problem of an answer, as a map. */
+    public static Map<String, Object> problem(Response response) {
+        assertThat(response.contentType()).as("the content type of a problem").startsWith("application/problem+json");
+        return response.jsonPath().getMap("$");
+    }
+
+    /** The field errors of the problem of an answer. */
+    public static List<Map<String, Object>> fieldErrors(Response response) {
+        return response.jsonPath().getList("fieldErrors");
+    }
+
+    /** The methods of the {@code Allow} header of an answer. */
+    public static List<String> allow(Response response) {
+        return response
+            .headers()
+            .getValues("Allow")
+            .stream()
+            .flatMap(value -> Arrays.stream(value.split(",")))
+            .map(String::trim)
+            .toList();
+    }
+
+    /** An array of bytes, each one of the bits given. */
+    public static byte[] createByteArray(int size, String data) {
+        byte[] byteArray = new byte[size];
+        for (int i = 0; i < size; i++) {
+            byteArray[i] = Byte.parseByte(data, 2);
+        }
+        return byteArray;
     }
 
     /**
@@ -78,67 +209,26 @@ public final class TestUtil {
         // HashCodes are equals because the objects are not persisted yet
         assertThat(domainObject1.hashCode()).isEqualTo(domainObject2.hashCode());
     }
-<%_ if (generateUserManagement) { _%>
+<%_ if (generateBuiltInUserEntity) { _%>
 
-    public static String getAdminToken() {
-        return getToken("admin", "admin");
-    }
-
-    public static String getToken(String username, String password) {
-        //Authenticating user
-        var login = new LoginVM();
-        login.setUsername(username);
-        login.setPassword(password);
-
-        return given()
-            .body(login)
-            .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON)
-            .header(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON)
-            .when()
-            .post("/api/authenticate")
-            .then()
-            .statusCode(OK.getStatusCode())
-            .body("id_token", instanceOf(String.class))
-            .body("id_token", notNullValue())
-            .header(HttpHeaders.AUTHORIZATION, not(blankOrNullString()))
-            .extract()
-            .path("id_token");
-    }
-<%_ } _%>
-
-<%if (authenticationType === 'oauth2') { _%>
-    public static String getAdminToken() {
-        return MockOidcServerTestResource.getAccessToken("admin", Set.of("ROLE_ADMIN", "ROLE_USER"));
-    }
-
-<%_ } _%>
-    /** The JSON mapper of the tests: Jackson, as the application. */
-    public static ObjectMapper jsonbObjectMapper() {
-        final JsonMapper jsonMapper = JsonMapper.builder().build();
-        return new ObjectMapper() {
-
-            @Override
-            public Object deserialize(ObjectMapperDeserializationContext context) {
-                return jsonMapper.readValue(
-                    context.getDataToDeserialize().asString(),
-                    jsonMapper.getTypeFactory().constructType(context.getType())
-                );
+    /**
+     * A mapper of an entity created without CDI, with the mapper of the users it uses: a mapper reads a user of a DTO
+     * with it.
+     */
+    public static <T> T withUserMapper(T mapper) {
+        for (Class<?> type = mapper.getClass(); type != null; type = type.getSuperclass()) {
+            for (Field field : type.getDeclaredFields()) {
+                if (field.getType() == UserMapper.class) {
+                    try {
+                        field.setAccessible(true);
+                        field.set(mapper, new UserMapper());
+                    } catch (IllegalAccessException e) {
+                        throw new IllegalStateException(e);
+                    }
+                }
             }
-
-            @Override
-            public Object serialize(ObjectMapperSerializationContext context) {
-                return jsonMapper.writeValueAsString(context.getObjectToSerialize());
-            }
-        };
-    }
-
-    public static byte[] createByteArray(int size, String data) {
-        byte[] byteArray = new byte[size];
-        for (int i = 0; i < size; i++) {
-            byteArray[i] = Byte.parseByte(data, 2);
         }
-        return byteArray;
+        return mapper;
     }
-
-    private TestUtil() {}
+<%_ } _%>
 }

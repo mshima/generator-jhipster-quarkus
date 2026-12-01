@@ -16,157 +16,170 @@
  See the License for the specific language governing permissions and
  limitations under the License.
 -%>
-package <%=packageName%>.web.rest;
+package <%= packageName %>.web.rest;
 
+import static <%= packageName %>.TestUtil.problem;
 import static io.restassured.RestAssured.given;
-import static jakarta.ws.rs.core.MediaType.APPLICATION_JSON;
-import static jakarta.ws.rs.core.Response.Status.*;
-import static org.hamcrest.Matchers.*;
-import static org.junit.jupiter.api.Assertions.fail;
+import static org.assertj.core.api.Assertions.assertThat;
 
-import <%=packageName%>.TestUtil;
-import <%=packageName%>.web.rest.vm.LoginVM;
-import <%=packageName%>.web.rest.vm.ManagedUserVM;
-<%_ if (databaseType === 'sql') { _%>
-import io.quarkus.liquibase.LiquibaseFactory;
-<%_ } _%>
-import io.vertx.ext.mail.MailMessage;
-import io.quarkus.mailer.MockMailbox;
+import <%= packageName %>.TestUtil;
 import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.response.Response;
+import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.regex.Pattern;
-import jakarta.inject.Inject;
-import jakarta.ws.rs.core.HttpHeaders;
-
-<%_ if (databaseType === 'sql') { _%>
-import liquibase.Liquibase;
+import java.util.Map;
+import org.eclipse.microprofile.config.ConfigProvider;
+<%_ if (generateUserManagement) { _%>
+import org.junit.jupiter.api.AfterEach;
 <%_ } _%>
-import org.junit.jupiter.api.*;
+import org.jose4j.jwt.JwtClaims;
+import org.jose4j.jwx.CompactSerializer;
+import org.junit.jupiter.api.Test;
 
+/**
+ * Tests of the login of the users ({@link UserJWTController}): a token for a login and a password, and the same
+ * {@code 401} to an unknown user, a wrong password<% if (generateUserManagement) { %> and a user not activated<% } %>.
+ */
 @QuarkusTest
 public class UserJWTControllerTest {
+<%_ if (generateUserManagement) { _%>
 
-<%_ if (databaseType === 'sql') { _%>
-    @Inject
-    LiquibaseFactory liquibaseFactory;
-<%_ } _%>
-
-    @Inject
-    MockMailbox mailbox;
-
-<%_ if (databaseType === 'sql') { _%>
-    @BeforeEach
-    public void databaseFixture() {
-        try (Liquibase liquibase = liquibaseFactory.createLiquibase()) {
-            liquibase.dropAll();
-            liquibase.validate();
-            liquibase.update(liquibaseFactory.createContexts(), liquibaseFactory.createLabels());
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
+    @AfterEach
+    public void deleteTheUsersOfTheTest() {
+        TestUtil.deleteCreated();
     }
 <%_ } _%>
 
-    private void registerUser(ManagedUserVM user) {
-        //Registering user
-        given()
-            .contentType(APPLICATION_JSON)
-            .accept(APPLICATION_JSON)
-            .body(user)
-            .when()
-            .post("/api/register")
-            .then()
-            .statusCode(CREATED.getStatusCode());
-    }
-
-    private void activateUser(String email) {
-        List<MailMessage> sent = mailbox.getMailMessagesSentTo(email.toLowerCase());
-        MailMessage creationEmail = sent.get(sent.size() - 1); // get the last mail
-        var matcher = Pattern.compile(".*key=(\\w+).*", Pattern.MULTILINE).matcher(creationEmail.getHtml());
-
-        if (!matcher.find()) {
-            fail("No key found in activation mail");
+    private static Response authenticate(String username, String password, Boolean rememberMe) {
+        Map<String, Object> login = new LinkedHashMap<>();
+        login.put("username", username);
+        login.put("password", password);
+        if (rememberMe != null) {
+            login.put("rememberMe", rememberMe);
         }
+        return given().contentType("application/json").body(TestUtil.json(login)).post("/api/authenticate");
+    }
 
-        var key = matcher.group(1);
+    private static JwtClaims claims(String token) throws Exception {
+        return JwtClaims.parse(new String(Base64.getUrlDecoder().decode(CompactSerializer.deserialize(token)[1])));
+    }
 
-        //Activating user
-        given().contentType(APPLICATION_JSON).accept(APPLICATION_JSON).when().get("/api/activate?key={key}", key);
+    private static long validity(String property) {
+        return ConfigProvider.getConfig().getValue("jhipster.security.authentication.jwt." + property, Long.class);
+    }
+
+    private static void assertInvalidCredentials(Response response) {
+        assertThat(response.statusCode()).isEqualTo(401);
+        assertThat(problem(response).get("message")).isEqualTo("error.http.401");
+        assertThat(problem(response).get("detail")).isEqualTo("Invalid credentials");
     }
 
     @Test
-    public void testAuthorize() {
-        var user = new ManagedUserVM();
-        user.setLogin("user-jwt-controller");
-        user.setEmail("user-jwt-controller@example.com");
-        user.setPassword("test");
+    public void authorize() throws Exception {
+        Response response = authenticate("admin", "admin", null);
 
-        registerUser(user);
-        activateUser(user.getEmail());
-        var token = TestUtil.getToken(user.getLogin(), user.getPassword());
+        assertThat(response.statusCode()).isEqualTo(200);
+        String token = response.jsonPath().getString("id_token");
+        assertThat(token).isNotBlank();
+        assertThat(response.header("Authorization")).isEqualTo("Bearer " + token);
+        assertThat(new String(Base64.getUrlDecoder().decode(CompactSerializer.deserialize(token)[0]))).contains("\"alg\":\"HS512\"");
+        JwtClaims claims = claims(token);
+        assertThat(claims.getSubject()).isEqualTo("admin");
+        assertThat(claims.getStringClaimValue("auth")).isEqualTo("ROLE_ADMIN ROLE_USER");
+        assertThat(claims.getExpirationTime().getValue() - claims.getIssuedAt().getValue()).isEqualTo(validity("token-validity-in-seconds"));
+<%_ if (!applicationTypeMicroservice) { _%>
 
-        var login = new LoginVM();
-        login.setUsername("user-jwt-controller");
-        login.setPassword("test");
-
-        given()
-            .body(login)
-            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-            .contentType(APPLICATION_JSON)
-            .accept(APPLICATION_JSON)
-            .when()
-            .post("/api/authenticate")
-            .then()
-            .statusCode(OK.getStatusCode())
-            .body("id_token", instanceOf(String.class))
-            .body("id_token", notNullValue())
-            .header(HttpHeaders.AUTHORIZATION, not(blankOrNullString()));
+        // The token authenticates the user
+        Response account = given().header("Authorization", "Bearer " + token).get("/api/account");
+        assertThat(account.statusCode()).isEqualTo(200);
+        assertThat(account.jsonPath().getString("login")).isEqualTo("admin");
+<%_ } _%>
     }
 
     @Test
-    public void testAuthorizeWithRememberMe() {
-        var user = new ManagedUserVM();
-        user.setLogin("user-jwt-controller-remember-me");
-        user.setEmail("user-jwt-controller-remember-me@example.com");
-        user.setActivated(true);
-        user.setPassword("test");
+    public void authorizeWithRememberMe() throws Exception {
+        Response response = authenticate("user", "user", true);
 
-        registerUser(user);
-        activateUser(user.getEmail());
-        var token = TestUtil.getToken(user.getLogin(), user.getPassword());
+        assertThat(response.statusCode()).isEqualTo(200);
+        JwtClaims claims = claims(response.jsonPath().getString("id_token"));
+        assertThat(claims.getSubject()).isEqualTo("user");
+        assertThat(claims.getStringClaimValue("auth")).isEqualTo("ROLE_USER");
+        assertThat(claims.getExpirationTime().getValue() - claims.getIssuedAt().getValue()).isEqualTo(
+            validity("token-validity-in-seconds-for-remember-me")
+        );
+    }
+<%_ if (generateUserManagement) { _%>
 
-        var login = new LoginVM();
-        login.setUsername("user-jwt-controller-remember-me");
-        login.setPassword("test");
-        login.setRememberMe(true);
+    @Test
+    public void authorizeWithTheEmailOrTheLoginInUpperCase() {
+        for (String username : List.of("ADMIN", "admin@localhost", "ADMIN@LOCALHOST")) {
+            Response response = authenticate(username, "admin", false);
 
-        given()
-            .body(login)
-            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-            .contentType(APPLICATION_JSON)
-            .accept(APPLICATION_JSON)
-            .when()
-            .post("/api/authenticate")
-            .then()
-            .statusCode(OK.getStatusCode())
-            .body("id_token", instanceOf(String.class))
-            .body("id_token", notNullValue())
-            .header(HttpHeaders.AUTHORIZATION, not(blankOrNullString()));
+            assertThat(response.statusCode()).as(username).isEqualTo(200);
+        }
     }
 
     @Test
-    public void testAuthorizeFails() {
-        var login = new LoginVM();
-        login.setUsername("wrong-user");
-        login.setPassword("wrong password");
+    public void authorizeAUserNotActivated() {
+        Map<String, Object> user = new LinkedHashMap<>();
+        user.put("login", "user-jwt-controller");
+        user.put("email", "user-jwt-controller@example.com");
+        user.put("password", "test-password");
+        user.put("langKey", "en");
+        assertThat(given().contentType("application/json").body(TestUtil.json(user)).post("/api/register").statusCode()).isEqualTo(201);
+        TestUtil.created("/api/admin/users", "user-jwt-controller");
 
-        given()
-            .body(login)
-            .contentType(APPLICATION_JSON)
-            .when()
-            .post("/api/authenticate")
-            .then()
-            .statusCode(UNAUTHORIZED.getStatusCode())
-            .header(HttpHeaders.AUTHORIZATION, nullValue());
+        // The same answer as a wrong password
+        assertInvalidCredentials(authenticate("user-jwt-controller", "test-password", false));
+    }
+<%_ } _%>
+
+    @Test
+    public void authorizeFails() {
+        // An unknown user and a wrong password get the same answer
+        assertInvalidCredentials(authenticate("wrong-user", "wrong password", false));
+        assertInvalidCredentials(authenticate("admin", "wrong password", false));
+    }
+
+    @Test
+    public void authorizeAPasswordOverTheLimit() {
+        // A hash of BCrypt reads 72 bytes: a longer password never matches
+        assertInvalidCredentials(authenticate("admin", "a".repeat(80), false));
+    }
+
+    @Test
+    public void authorizeInvalidFields() {
+        for (List<String> fields : List.of(List.of("", ""), List.of("admin", "abc"))) {
+            Response response = authenticate(fields.get(0), fields.get(1), false);
+
+            assertThat(response.statusCode()).as(fields.toString()).isEqualTo(400);
+            assertThat(problem(response).get("message")).as(fields.toString()).isEqualTo("error.validation");
+            assertThat(TestUtil.fieldErrors(response)).as(fields.toString()).isNotEmpty();
+        }
+    }
+
+    @Test
+    public void authorizeAnUnreadableBody() {
+        Response response = given().contentType("application/json").body("{").post("/api/authenticate");
+
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertThat(problem(response).get("message")).isEqualTo("error.http.400");
+    }
+
+    @Test
+    public void isAuthenticated() {
+        Response response = TestUtil.asUser().get("/api/authenticate");
+
+        assertThat(response.statusCode()).isEqualTo(204);
+        assertThat(response.asString()).isEmpty();
+    }
+
+    @Test
+    public void isNotAuthenticated() {
+        Response response = given().get("/api/authenticate");
+
+        assertThat(response.statusCode()).isEqualTo(401);
+        assertThat(response.header("WWW-Authenticate")).startsWith("Bearer");
     }
 }

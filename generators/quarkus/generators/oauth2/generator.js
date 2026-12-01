@@ -67,18 +67,11 @@ export default class extends BaseApplicationGenerator {
                         }),
                         javaTestPackageTemplatesBlock({
                             condition: ctx => ctx.authenticationTypeOauth2,
-                            templates: ['infrastructure/MockOidcServerTestResource.java'],
+                            templates: ['infrastructure/MockOidcServerTestResource.java', 'security/oauth2/AccessTokenTest.java'],
                         }),
                         javaTestPackageTemplatesBlock({
                             condition: ctx => ctx.authenticationTypeOauth2 && ctx.generateAuthenticationApi,
-                            templates: [
-                                'web/rest/AccountResourceTest_oauth2.java',
-                                'web/rest/AccountResourceIT_oauth2.java',
-                                'web/rest/LogoutResourceTest.java',
-                                'infrastructure/KeycloakServerResource.java',
-                                'infrastructure/InjectKeycloakServer.java',
-                                'utility/IntegrationTestBase_oauth2.java',
-                            ],
+                            templates: ['web/rest/AccountResourceTest_oauth2.java', 'web/rest/LogoutResourceTest.java'],
                         }),
                     ],
                     context: application,

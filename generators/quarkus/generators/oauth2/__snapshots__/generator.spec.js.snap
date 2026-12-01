@@ -20,19 +20,10 @@ exports[`SubGenerator quarkus:oauth2 of quarkus JHipster blueprint > run > shoul
   "src/main/java/com/mycompany/myapp/web/rest/vm/UserVM.java": {
     "stateCleared": "modified",
   },
-  "src/test/java/com/mycompany/myapp/infrastructure/InjectKeycloakServer.java": {
-    "stateCleared": "modified",
-  },
-  "src/test/java/com/mycompany/myapp/infrastructure/KeycloakServerResource.java": {
-    "stateCleared": "modified",
-  },
   "src/test/java/com/mycompany/myapp/infrastructure/MockOidcServerTestResource.java": {
     "stateCleared": "modified",
   },
-  "src/test/java/com/mycompany/myapp/utility/IntegrationTestBase.java": {
-    "stateCleared": "modified",
-  },
-  "src/test/java/com/mycompany/myapp/web/rest/AccountResourceIT.java": {
+  "src/test/java/com/mycompany/myapp/security/oauth2/AccessTokenTest.java": {
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/web/rest/AccountResourceTest.java": {

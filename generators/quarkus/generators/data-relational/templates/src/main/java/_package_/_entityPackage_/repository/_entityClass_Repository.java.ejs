@@ -16,11 +16,10 @@
  See the License for the specific language governing permissions and
  limitations under the License.
 -%>
-<%_
-const idType = primaryKey.type;
-const idName = primaryKey.name;
-const instance = persistInstance;
-const quote = names => names.map(name => `"${name}"`).join(', ');
+<%_ const idType = primaryKey.type;
+    const idName = primaryKey.name;
+    const instance = persistInstance;
+    const quote = names => names.map(name => `"${name}"`).join(', ');
 _%>
 package <%= entityAbsolutePackage %>.repository;
 
@@ -35,7 +34,7 @@ import <%= packageName %>.repository.EntityQueries.Condition;
 import <%= packageName %>.service.PageRequest;
 import <%= packageName %>.service.Paged;
 <%_ if (quarkusRelationships.length > 0) { _%>
-import <%= packageName %>.web.rest.errors.RelatedEntityNotFoundException;
+import <%= packageName %>.repository.RelatedEntityNotFoundException;
 <%_ } _%>
 import io.quarkus.hibernate.orm.panache.PanacheRepositoryBase;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -160,11 +159,11 @@ public class <%= entityClass %>Repository implements PanacheRepositoryBase<<%= p
             );
         }
   <%_ } else { _%>
-        <%_ if (relationship.required) { _%>
+    <%_ if (relationship.required) { _%>
         if (<%= instance %>.<%= relationship.getter %>() == null) {
             throw new RelatedEntityNotFoundException("<%= relationship.otherEntityName %>");
         }
-        <%_ } _%>
+    <%_ } _%>
         if (<%= instance %>.<%= relationship.getter %>() != null) {
             <%= instance %>.<%= relationship.setter %>(
                 reference(<%= relationship.otherClass %>.class, <%= instance %>.<%= relationship.getter %>().<%= relationship.otherIdGetter %>, "<%= relationship.otherEntityName %>")

@@ -1,0 +1,163 @@
+<%#
+ Copyright 2020-2026 the original author or authors from the JHipster project.
+
+ This file is part of the JHipster project, see https://www.jhipster.tech/
+ for more information.
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+-%>
+package <%= packageName %>.security.jwt;
+
+import static <%= packageName %>.TestUtil.token;
+import static io.restassured.RestAssured.given;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.response.Response;
+import java.security.Key;
+import java.util.Base64;
+import javax.crypto.spec.SecretKeySpec;
+import org.eclipse.microprofile.config.ConfigProvider;
+import org.jose4j.jws.AlgorithmIdentifiers;
+import org.jose4j.jws.JsonWebSignature;
+import org.jose4j.jwt.JwtClaims;
+import org.jose4j.jwt.NumericDate;
+import org.jose4j.lang.JoseException;
+import org.jose4j.jwx.CompactSerializer;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Tests of the verification of the tokens: HS512, signed with the secret of the application, the authorities in the
+ * claim {@code auth}. A token of another key, of another algorithm, without signature, tampered or expired is refused
+ * with {@code 401}.
+ */
+@QuarkusTest
+public class TokenVerificationTest {
+
+    /** A path of the API no route has: a valid token gets 404, a refused one 401. */
+    private static final String MISSING_ROUTE = "/api/nothing";
+
+    private static Key secretKey() {
+        String secret = ConfigProvider.getConfig().getValue("jhipster.security.authentication.jwt.base64-secret", String.class);
+        return new SecretKeySpec(Base64.getDecoder().decode(secret), "HmacSHA512");
+    }
+
+    /** The claims of a token of the reference application: sub, auth, iat and exp. */
+    private static JwtClaims claims(String login, String authorities, long validityInSeconds) {
+        long now = System.currentTimeMillis() / 1000;
+        JwtClaims claims = new JwtClaims();
+        claims.setSubject(login);
+        claims.setClaim("auth", authorities);
+        claims.setIssuedAt(NumericDate.fromSeconds(now - 60));
+        claims.setExpirationTime(NumericDate.fromSeconds(now + validityInSeconds));
+        return claims;
+    }
+
+    private static String sign(JwtClaims claims, Key key, String algorithm) throws JoseException {
+        JsonWebSignature jws = new JsonWebSignature();
+        jws.setPayload(claims.toJson());
+        jws.setKey(key);
+        jws.setAlgorithmHeaderValue(algorithm);
+        if (AlgorithmIdentifiers.NONE.equals(algorithm)) {
+            jws.setAlgorithmConstraints(org.jose4j.jwa.AlgorithmConstraints.NO_CONSTRAINTS);
+        }
+        return jws.getCompactSerialization();
+    }
+
+    private static Response get(String path, String token) {
+        return given()
+            .header("Authorization", "Bearer " + token)
+            .get(path);
+    }
+
+    private static void assertRefused(String token, String description) {
+        Response response = get(MISSING_ROUTE, token);
+
+        assertThat(response.statusCode()).isEqualTo(401);
+        assertThat(response.header("WWW-Authenticate")).startsWith(
+            "Bearer error=\"invalid_token\", error_description=\"" + description + "\""
+        );
+    }
+
+    @Test
+    public void tokenOfTheApplicationIsHs512WithTheAuthorities() throws Exception {
+        String token = token("admin", "ROLE_USER", "ROLE_ADMIN");
+
+        String[] parts = CompactSerializer.deserialize(token);
+        assertThat(new String(Base64.getUrlDecoder().decode(parts[0]))).contains("\"alg\":\"HS512\"");
+        JwtClaims claims = JwtClaims.parse(new String(Base64.getUrlDecoder().decode(parts[1])));
+        assertThat(claims.getSubject()).isEqualTo("admin");
+        assertThat(claims.getStringClaimValue("auth")).isEqualTo("ROLE_ADMIN ROLE_USER");
+        assertThat(claims.getIssuedAt()).isNotNull();
+        assertThat(claims.getExpirationTime().getValue() - claims.getIssuedAt().getValue()).isEqualTo(
+            ConfigProvider.getConfig().getValue("jhipster.security.authentication.jwt.token-validity-in-seconds", Long.class)
+        );
+        assertThat(get(MISSING_ROUTE, token).statusCode()).isEqualTo(404);
+    }
+
+    @Test
+    public void tokenSignedWithTheSecretIsAccepted() throws Exception {
+        // As the reference application signs it: the authorities of the claim auth are the roles
+        assertThat(
+            get(
+                "/api/admin/nothing",
+                sign(claims("admin", "ROLE_ADMIN ROLE_USER", 600), secretKey(), AlgorithmIdentifiers.HMAC_SHA512)
+            ).statusCode()
+        ).isEqualTo(404);
+        Response user = get("/api/admin/nothing", sign(claims("user", "ROLE_USER", 600), secretKey(), AlgorithmIdentifiers.HMAC_SHA512));
+        assertThat(user.statusCode()).isEqualTo(403);
+        assertThat(user.header("WWW-Authenticate")).startsWith("Bearer error=\"insufficient_scope\"");
+    }
+
+    @Test
+    public void tokenOfAnotherKeyIsRefused() throws Exception {
+        byte[] otherSecret = new byte[64];
+        java.util.Arrays.fill(otherSecret, (byte) 7);
+        assertRefused(
+            sign(claims("admin", "ROLE_ADMIN", 600), new SecretKeySpec(otherSecret, "HmacSHA512"), AlgorithmIdentifiers.HMAC_SHA512),
+            "The access token is invalid"
+        );
+    }
+
+    @Test
+    public void tokenOfAnotherAlgorithmIsRefused() throws Exception {
+        assertRefused(
+            sign(claims("admin", "ROLE_ADMIN", 600), secretKey(), AlgorithmIdentifiers.HMAC_SHA256),
+            "The access token is invalid"
+        );
+    }
+
+    @Test
+    public void tokenWithoutSignatureIsRefused() throws Exception {
+        assertRefused(sign(claims("admin", "ROLE_ADMIN", 600), null, AlgorithmIdentifiers.NONE), "The access token is invalid");
+    }
+
+    @Test
+    public void tamperedTokenIsRefused() throws Exception {
+        String[] parts = CompactSerializer.deserialize(token("user", "ROLE_USER"));
+        String payload = Base64.getUrlEncoder()
+            .withoutPadding()
+            .encodeToString(new String(Base64.getUrlDecoder().decode(parts[1])).replace("ROLE_USER", "ROLE_ADMIN").getBytes());
+        assertRefused(parts[0] + "." + payload + "." + parts[2], "The access token is invalid");
+    }
+
+    @Test
+    public void expiredTokenIsRefused() throws Exception {
+        assertRefused(sign(claims("admin", "ROLE_ADMIN", -60), secretKey(), AlgorithmIdentifiers.HMAC_SHA512), "The access token expired");
+    }
+
+    @Test
+    public void textThatIsNotATokenIsRefused() {
+        assertRefused("not-a-token", "The access token is invalid");
+    }
+}

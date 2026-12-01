@@ -1,0 +1,155 @@
+<%#
+ Copyright 2020-2026 the original author or authors from the JHipster project.
+
+ This file is part of the JHipster project, see https://www.jhipster.tech/
+ for more information.
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+-%>
+package <%= packageName %>.security.oauth2;
+
+import static io.restassured.RestAssured.given;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import <%= packageName %>.infrastructure.MockOidcServerTestResource;
+import io.quarkus.security.identity.SecurityIdentity;
+import io.quarkus.test.common.QuarkusTestResource;
+import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.response.Response;
+import jakarta.inject.Inject;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.Path;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeSet;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Tests of the access tokens of the provider: the user is the claim {@code preferred_username}, the roles come from the
+ * first claim present of {@code groups}, {@code roles} and {@code https://www.jhipster.tech/roles}, the {@code ROLE_*}
+ * values only; a token without {@code sub} or of another audience is refused.
+ */
+@QuarkusTest
+@QuarkusTestResource(MockOidcServerTestResource.class)
+public class AccessTokenTest {
+
+    /** The claims of a token of the provider for the application. */
+    private static Map<String, Object> claims() {
+        Map<String, Object> claims = new LinkedHashMap<>();
+        claims.put("sub", "a-subject");
+        claims.put("preferred_username", "token-user");
+        claims.put("aud", "account");
+        long now = System.currentTimeMillis() / 1000;
+        claims.put("iat", now);
+        claims.put("exp", now + 600);
+        return claims;
+    }
+
+    private static Response identity(Map<String, Object> claims) {
+        return given()
+            .header("Authorization", "Bearer " + MockOidcServerTestResource.sign(claims))
+            .get("/api/access-token-test");
+    }
+
+    @Test
+    public void theUserIsThePreferredUsername() {
+        Response response = identity(claims());
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.asString()).startsWith("token-user:");
+    }
+
+    @Test
+    public void theRolesAreTheFirstClaimPresent() {
+        Map<String, Object> groups = claims();
+        groups.put("groups", List.of("ROLE_USER", "Everyone"));
+        groups.put("roles", List.of("ROLE_ADMIN"));
+        assertThat(identity(groups).asString()).isEqualTo("token-user:[ROLE_USER]");
+
+        Map<String, Object> roles = claims();
+        roles.put("roles", List.of("ROLE_ADMIN", "offline_access"));
+        assertThat(identity(roles).asString()).isEqualTo("token-user:[ROLE_ADMIN]");
+
+        Map<String, Object> jhipsterRoles = claims();
+        jhipsterRoles.put("https://www.jhipster.tech/roles", List.of("ROLE_USER", "ROLE_ADMIN"));
+        assertThat(identity(jhipsterRoles).asString()).isEqualTo("token-user:[ROLE_ADMIN, ROLE_USER]");
+    }
+
+    @Test
+    public void theRolesGiveTheAccess() {
+        Map<String, Object> user = claims();
+        user.put("groups", List.of("ROLE_USER"));
+        Response response = given()
+            .header("Authorization", "Bearer " + MockOidcServerTestResource.sign(user))
+            .get("/api/admin/nothing");
+
+        assertThat(response.statusCode()).isEqualTo(403);
+        assertThat(response.header("WWW-Authenticate")).startsWith("Bearer error=\"insufficient_scope\"");
+
+        Map<String, Object> admin = claims();
+        admin.put("groups", List.of("ROLE_ADMIN"));
+        assertThat(
+            given()
+                .header("Authorization", "Bearer " + MockOidcServerTestResource.sign(admin))
+                .get("/api/admin/nothing")
+                .statusCode()
+        ).isEqualTo(404);
+    }
+
+    @Test
+    public void tokenWithoutSubjectIsRefused() {
+        Map<String, Object> claims = claims();
+        claims.remove("sub");
+
+        assertInvalidToken(identity(claims));
+    }
+
+    @Test
+    public void tokenOfAnotherAudienceIsRefused() {
+        Map<String, Object> claims = claims();
+        claims.put("aud", "another-application");
+
+        assertInvalidToken(identity(claims));
+    }
+
+    @Test
+    public void expiredTokenIsRefused() {
+        Map<String, Object> claims = claims();
+        claims.put("exp", System.currentTimeMillis() / 1000 - 600);
+
+        Response response = identity(claims);
+        assertThat(response.statusCode()).isEqualTo(401);
+        assertThat(response.header("WWW-Authenticate")).startsWith("Bearer error=\"invalid_token\"");
+    }
+
+    private static void assertInvalidToken(Response response) {
+        assertThat(response.statusCode()).isEqualTo(401);
+        assertThat(response.header("WWW-Authenticate")).startsWith(
+            "Bearer error=\"invalid_token\", error_description=\"The access token is invalid\""
+        );
+    }
+
+    /** The user and the roles of a request. */
+    @Path("/api/access-token-test")
+    public static class AccessTokenTestResource {
+
+        @Inject
+        SecurityIdentity identity;
+
+        @GET
+        public String identity() {
+            return identity.getPrincipal().getName() + ":" + new TreeSet<>(identity.getRoles());
+        }
+    }
+}

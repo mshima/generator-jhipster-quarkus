@@ -16,119 +16,1193 @@
  See the License for the specific language governing permissions and
  limitations under the License.
 -%>
+<%_ // The class the API reads and writes, its JSON read back with the mapper of the application.
+    const R = dtoMapstruct ? dtoClass : persistClass;
+    const idName = primaryKey.name;
+    const idType = primaryKey.type;
+    const idGetter = `get${primaryKey.nameCapitalized}()`;
+    const paginated = pagination !== 'no';
+    const filtered = databaseTypeSql && jpaMetamodelFiltering;
+    const writable = !readOnly;
+    const updatable = writable && updatableEntity;
+    const givenId = !primaryKey.autoGenerate;
+    const numericId = idType === 'Long' || idType === 'Integer';
+    // The name of the entity in the alerts and in the refusals, the one of its resource.
+    const entityName = clientRootFolder && !skipUiGrouping ? this._.camelCase(`${clientRootFolder}${entityClass}`) : entityInstance;
+
+    // The fields the tests give a value to: every field but the id and the content type of a blob, which goes with its blob.
+    const isBlob = field => (field.fieldType === 'byte[]' || field.fieldType === 'ByteBuffer') && field.fieldTypeBlobContent !== 'text';
+    const testFields = fields.filter(field => !field.id && !field.contentTypeOf && !field.transient && !field.autoGenerate);
+    const constantOf = (field, prefix) => `${prefix}_${field.fieldNameUnderscored.toUpperCase()}`;
+    const rulesOf = field => (field.fieldValidate === true ? field.fieldValidateRules : []);
+    const requiredFields = testFields.filter(field => rulesOf(field).includes('required'));
+    const uniqueFields = testFields.filter(field => rulesOf(field).includes('unique'));
+
+    // An id no record has, by the type of the id.
+    const missingIdOf = type => ({ Long: 'Long.MAX_VALUE', Integer: 'Integer.MAX_VALUE', UUID: 'UUID.randomUUID()' })[type] ?? '"missing-id"';
+    const missingId = missingIdOf(idType);
+
+    // The relationships a record is written with: the ones of a body (persistable), the ones it cannot be saved without
+    // created first, a new record of the other entity for each (and each one deleted after the test).
+    const persistable = relationships.filter(relationship => relationship.persistableRelationship && !relationship.otherEntity.embedded && relationship.otherEntity.primaryKey);
+    const requiredRelationships = persistable.filter(relationship => relationship.relationshipRequired || relationship.id);
+    // The required relationships a record is refused without: a to-one relationship required by its validation.
+    const validatedRelationships = requiredRelationships.filter(relationship => !relationship.collection && relationship.relationshipRequired && relationship.relationshipValidate !== false);
+    // A relationship to an entity of the application whose records the tests create: an unknown id of it is refused.
+    const unknownRelationship = persistable.find(relationship => !relationship.otherEntity.builtIn);
+    const otherTestOf = relationship => `${relationship.otherEntity.entityClass}ResourceTest`;
+    const otherTestImports = [...new Set(requiredRelationships
+      .filter(relationship => !relationship.otherEntity.builtIn && relationship.otherEntity.entityAbsolutePackage !== entityAbsolutePackage)
+      .map(relationship => `${relationship.otherEntity.entityAbsolutePackage}.web.rest.${otherTestOf(relationship)}`))];
+
+    // The filters of the fields, by the operations their filter has.
+    const rangeTypes = ['BigDecimal', 'Double', 'Duration', 'Float', 'Integer', 'Long', 'LocalDate', 'LocalTime', 'Instant', 'ZonedDateTime'];
+    const filteredFields = filtered ? testFields.filter(field => !isBlob(field) && field.fieldTypeBlobContent !== 'text') : [];
+    const hasSmallerValue = field => filteredFields.includes(field) && rangeTypes.includes(field.fieldType);
+    // The value of a filter in the query: a date with a zone is sent by its offset, which every parser reads.
+    const filterValueOf = (field, constant) => (field.fieldType === 'ZonedDateTime' ? `${constant}.toOffsetDateTime()` : constant);
+    const mismatchedField = filteredFields.find(field => !field.fieldIsEnum && (rangeTypes.includes(field.fieldType) || field.fieldType === 'UUID'));
+
+    // The sort: a property that is not sortable, and a field whose equal values the id orders.
+    const sortableProperties = quarkusSortableProperties;
+    const binaryField = testFields.find(field => isBlob(field));
+    const tieField = testFields.find(field => sortableProperties.includes(field.propertyName) && !rulesOf(field).includes('unique') && !isBlob(field));
+    const tieBreak = paginated && tieField && numericId && !givenId && !requiredRelationships.some(relationship => relationship.relationshipType === 'one-to-one' || relationship.id) && uniqueFields.every(field => field.fieldType === 'String' || field.fieldTypeBlobContent === 'text' || ['Integer', 'Long', 'UUID'].includes(field.fieldType));
+
+    // A value of a field that breaks each rule of it, by the rules a value can break.
+    const breakingValues = field => {
+      const rules = rulesOf(field);
+      const values = [];
+      const text = field.fieldType === 'String' || field.fieldTypeBlobContent === 'text';
+      if (text && rules.includes('minlength') && Number(field.fieldValidateRulesMinlength) > 0) {
+        values.push({ rule: 'minlength', value: `"${'a'.repeat(Number(field.fieldValidateRulesMinlength) - 1)}"` });
+      }
+      if (text && rules.includes('maxlength')) {
+        values.push({ rule: 'maxlength', value: `"${'a'.repeat(Number(field.fieldValidateRulesMaxlength) + 1)}"` });
+      }
+      if (text && rules.includes('pattern')) {
+        const pattern = new RegExp(field.fieldValidateRulesPattern);
+        const value = ['!', ' ', '0', 'a', 'A', '-', '#!#'].find(candidate => !pattern.test(candidate));
+        if (value !== undefined) values.push({ rule: 'pattern', value: `"${value}"` });
+      }
+      const numberOf = value => ({ Integer: `${value}`, Long: `${value}L`, Float: `${value}F`, Double: `${value}D`, BigDecimal: `new BigDecimal("${value}")` })[field.fieldType];
+      if (rules.includes('min') && numberOf(0)) {
+        values.push({ rule: 'min', value: numberOf(Number(field.fieldValidateRulesMin) - 1) });
+      }
+      if (rules.includes('max') && numberOf(0)) {
+        values.push({ rule: 'max', value: numberOf(Number(field.fieldValidateRulesMax) + 1) });
+      }
+      if (isBlob(field) && rules.includes('minbytes') && Number(field.fieldValidateRulesMinbytes) > 0) {
+        values.push({ rule: 'minbytes', value: `TestUtil.createByteArray(${Number(field.fieldValidateRulesMinbytes) - 1}, "0")` });
+      }
+      if (isBlob(field) && rules.includes('maxbytes')) {
+        values.push({ rule: 'maxbytes', value: `TestUtil.createByteArray(${Number(field.fieldValidateRulesMaxbytes) + 1}, "0")` });
+      }
+      return values;
+    };
+    const validatedFields = writable ? testFields.filter(field => breakingValues(field).length > 0) : [];
+
+    // The lines checking the fields of a record against their default or updated values.
+    const assertFields = (variable, prefixOf, indent = '        ') => testFields.map(field => {
+      const getter = `${variable}.get${field.fieldInJavaBeanMethod}()`;
+      const constant = constantOf(field, prefixOf(field));
+      let line;
+      if (field.fieldType === 'BigDecimal') {
+        line = `assertThat(${getter}).isEqualByComparingTo(${constant});`;
+      } else if (field.fieldType === 'ZonedDateTime') {
+        line = `assertThat(${getter}.toInstant()).isEqualTo(${constant}.toInstant());`;
+      } else {
+        line = `assertThat(${getter}).isEqualTo(${constant});`;
+      }
+      const lines = [`${indent}${line}`];
+      if (isBlob(field)) {
+        lines.push(`${indent}assertThat(${variable}.get${field.fieldInJavaBeanMethod}ContentType()).isEqualTo(${constant}_CONTENT_TYPE);`);
+      }
+      return lines.join('\n');
+    }).join('\n');
+    // The entries of a body with the values of the fields.
+    const putFields = (variable, prefixOf, fieldList = testFields) => fieldList.map(field => {
+      const constant = constantOf(field, prefixOf(field));
+      const lines = [`        ${variable}.put("${field.propertyName}", ${constant});`];
+      if (isBlob(field)) {
+        lines.push(`        ${variable}.put("${field.propertyName}ContentType", ${constant}_CONTENT_TYPE);`);
+      }
+      return lines.join('\n');
+    }).join('\n');
+    // The fields a partial update changes: one in two.
+    const patchedFields = testFields.filter((field, index) => index % 2 === 0);
+    const alertOf = (action, id) => enableTranslation
+      ? `applicationName + ".${entityName}.${action}"`
+      : `"A ${action === 'created' ? 'new ' : ''}${entityName} is ${action} with identifier " + ${id}`;
+    const needsBigDecimal = testFields.some(field => field.fieldType === 'BigDecimal');
+    const needsUuid = idType === 'UUID' || givenId || testFields.some(field => field.fieldType === 'UUID');
+_%>
 package <%= entityAbsolutePackage %>.web.rest;
 
-<%_ if (authenticationTypeJwt && !generateUserManagement) { _%>
-import <%=packageName%>.TestTokenProvider;
+import static <%= packageName %>.TestUtil.allow;
+import static <%= packageName %>.TestUtil.asAdmin;
+<%_ if (writable) { _%>
+import static <%= packageName %>.TestUtil.fieldErrors;
 <%_ } _%>
-<%- include('../../_partials/imports', this); -%>
+import static <%= packageName %>.TestUtil.problem;
+import static io.restassured.RestAssured.given;
+import static org.assertj.core.api.Assertions.assertThat;
 
-@QuarkusTest
-<%_ if (authenticationType === 'oauth2') {_%>
-@QuarkusTestResource(value = MockOidcServerTestResource.class, restrictToAnnotatedClass = true)
+import <%= packageName %>.TestUtil;
+<%_ for (const imported of otherTestImports) { _%>
+import <%= imported %>;
 <%_ } _%>
-public class <%= entityClass%>ResourceTest {
-
-    private static final TypeRef<<%= restClass%>> ENTITY_TYPE = new TypeRef<>() {
-    };
-
-    private static final TypeRef<List<<%= restClass%>>> LIST_OF_ENTITY_TYPE = new TypeRef<>() {
-    };
-
-<%- include('../../_partials/defaults', this); -%>
-
-
-    String adminToken;
-
-    <%= restClass %> <%= restInstance %>;
-<%_ if (authenticationTypeJwt && !generateUserManagement) { _%>
-
-    @Inject
-    TestTokenProvider tokenProvider;
-<%_ } _%>
-<%_ if (databaseType === 'sql') { _%>
-
-    @Inject
-    LiquibaseFactory liquibaseFactory;
-<%_ } else if (databaseType === 'mongodb') { _%>
-
-    @Inject
-    MongoClient mongoClient;
-
-    @ConfigProperty(name = "quarkus.mongodb.database")
-    String databaseName;
-<%_ } _%>
-
-    @BeforeAll
-    static void jsonMapper() {
-        RestAssured.config =
-            RestAssured.config().objectMapperConfig(objectMapperConfig().defaultObjectMapper(TestUtil.jsonbObjectMapper()));
-    }
-
-    @BeforeEach
-    public void authenticateAdmin() {
-<%_ if (authenticationTypeJwt && !generateUserManagement) { _%>
-        this.adminToken = tokenProvider.getAdminToken();
+<%_ if (dtoMapstruct) { _%>
+import <%= entityAbsolutePackage %>.service.dto.<%= dtoClass %>;
 <%_ } else { _%>
-        this.adminToken = TestUtil.getAdminToken();
+import <%= entityAbsoluteClass %>;
 <%_ } _%>
-    }
+<%_ for (const field of testFields.filter(field => field.fieldIsEnum)) { _%>
+import <%= entityAbsolutePackage %>.domain.enumeration.<%= field.fieldType %>;
+<%_ } _%>
+<%_ if (authenticationTypeOauth2) { _%>
+import <%= packageName %>.infrastructure.MockOidcServerTestResource;
+import io.quarkus.test.common.QuarkusTestResource;
+<%_ } _%>
+import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.response.Response;
+<%_ if (needsBigDecimal) { _%>
+import java.math.BigDecimal;
+<%_ } _%>
+<%_ if (testFields.some(field => field.fieldType === 'Duration')) { _%>
+import java.time.Duration;
+<%_ } _%>
+<%_ if (testFields.some(field => field.fieldType === 'Instant' || field.fieldType === 'ZonedDateTime')) { _%>
+import java.time.Instant;
+<%_ } _%>
+<%_ if (testFields.some(field => field.fieldType === 'LocalDate')) { _%>
+import java.time.LocalDate;
+<%_ } _%>
+<%_ if (testFields.some(field => field.fieldType === 'LocalTime')) { _%>
+import java.time.LocalTime;
+<%_ } _%>
+<%_ if (testFields.some(field => field.fieldType === 'LocalDate' || field.fieldType === 'ZonedDateTime')) { _%>
+import java.time.ZoneId;
+<%_ } _%>
+<%_ if (testFields.some(field => field.fieldType === 'ZonedDateTime')) { _%>
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
+<%_ } _%>
+<%_ if (testFields.some(field => field.fieldType === 'Instant')) { _%>
+import java.time.temporal.ChronoUnit;
+<%_ } _%>
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+<%_ if (needsUuid) { _%>
+import java.util.UUID;
+<%_ } _%>
+import org.eclipse.microprofile.config.ConfigProvider;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 
-<%_ if (databaseType === 'sql') { _%>
-    @BeforeEach
-    public void databaseFixture() {
-        try (Liquibase liquibase = liquibaseFactory.createLiquibase()) {
-            liquibase.dropAll();
-            liquibase.validate();
-            liquibase.update(liquibaseFactory.createContexts(), liquibaseFactory.createLabels());
-        } catch (Exception e) {
-            e.printStackTrace();
+/**
+ * Tests of the REST resource of the {@link <%= entityClass %>}: what it answers, as the JHipster reference application,
+ * to the creation, the reading, the list, the update and the removal of its records, and to their errors.
+ */
+@QuarkusTest
+<%_ if (authenticationTypeOauth2) { _%>
+@QuarkusTestResource(MockOidcServerTestResource.class)
+<%_ } _%>
+public class <%= entityClass %>ResourceTest {
+<%_ for (const field of testFields) {
+      const defaultValueName = constantOf(field, 'DEFAULT');
+      const updatedValueName = constantOf(field, 'UPDATED');
+      const smallerValueName = constantOf(field, 'SMALLER');
+      const needsSmallerValueName = hasSmallerValue(field);
+
+      let defaultValue = 1;
+      let updatedValue = 2;
+      const rules = rulesOf(field);
+      if (rules.includes('max')) {
+        defaultValue = field.fieldValidateRulesMax;
+        updatedValue = parseInt(field.fieldValidateRulesMax) - 1;
+      }
+      if (rules.includes('min')) {
+        defaultValue = field.fieldValidateRulesMin;
+        updatedValue = parseInt(field.fieldValidateRulesMin) + 1;
+      }
+      if (rules.includes('minbytes')) {
+        defaultValue = field.fieldValidateRulesMinbytes;
+        updatedValue = field.fieldValidateRulesMinbytes;
+      }
+      if (rules.includes('maxbytes')) {
+        updatedValue = field.fieldValidateRulesMaxbytes;
+      }
+      const fieldType = field.fieldType;
+
+      if (fieldType === 'String' || field.fieldTypeBlobContent === 'text') {
+        // Texts of the length the rules allow, or of the pattern
+        let sampleTextString = '';
+        let updatedTextString = '';
+        let sampleTextLength = 10;
+        if (field.fieldValidateRulesMinlength > sampleTextLength) {
+          sampleTextLength = field.fieldValidateRulesMinlength;
         }
-    }
-<%_ } else if (databaseType === 'mongodb') { _%>
-    @BeforeEach
-    public void databaseFixture() {
-        mongoClient.getDatabase(databaseName).drop();
+        if (field.fieldValidateRulesMaxlength < sampleTextLength) {
+          sampleTextLength = field.fieldValidateRulesMaxlength;
+        }
+        for (let i = 0; i < sampleTextLength; i++) {
+          sampleTextString += 'A';
+          updatedTextString += 'B';
+        }
+        if (field.fieldValidateRulesPattern) {
+          const patternRegExp = new RegExp(field.fieldValidateRulesPattern);
+          const generatePatternValue = () => String(field.generateFakeData('json-serializable', { unique: false }));
+          const escapeJavaString = value => value.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+          if (!patternRegExp.test(sampleTextString)) {
+            sampleTextString = escapeJavaString(generatePatternValue());
+          }
+          if (!patternRegExp.test(updatedTextString) || sampleTextString === updatedTextString) {
+            for (let attempt = 0; attempt < 10; attempt++) {
+              updatedTextString = escapeJavaString(generatePatternValue());
+              if (sampleTextString !== updatedTextString) break;
+            }
+          }
+        }
+_%>
 
-        MongockStandalone
-            .builder()
-            .setDriver(MongoSync4Driver.withDefaultLock(mongoClient, databaseName))
-            .addChangeLogsScanPackage("<%=packageName%>.config.dbmigrations")
-            .buildRunner()
-            .execute();
-    }
+    private static final String <%= defaultValueName %> = "<%- sampleTextString %>";
+    private static final String <%= updatedValueName %> = "<%- updatedTextString %>";
+  <%_ } else if (fieldType === 'Integer') { _%>
+
+    private static final Integer <%= defaultValueName %> = <%= defaultValue %>;
+    private static final Integer <%= updatedValueName %> = <%= updatedValue %>;
+    <%_ if (needsSmallerValueName) { _%>
+    private static final Integer <%= smallerValueName %> = <%= defaultValue %> - 1;
+    <%_ } _%>
+  <%_ } else if (fieldType === 'Long') { _%>
+
+    private static final Long <%= defaultValueName %> = <%= defaultValue %>L;
+    private static final Long <%= updatedValueName %> = <%= updatedValue %>L;
+    <%_ if (needsSmallerValueName) { _%>
+    private static final Long <%= smallerValueName %> = <%= defaultValue %>L - 1L;
+    <%_ } _%>
+  <%_ } else if (fieldType === 'Float') { _%>
+
+    private static final Float <%= defaultValueName %> = <%= defaultValue %>F;
+    private static final Float <%= updatedValueName %> = <%= updatedValue %>F;
+    <%_ if (needsSmallerValueName) { _%>
+    private static final Float <%= smallerValueName %> = <%= defaultValue %>F - 1F;
+    <%_ } _%>
+  <%_ } else if (fieldType === 'Double') { _%>
+
+    private static final Double <%= defaultValueName %> = <%= defaultValue %>D;
+    private static final Double <%= updatedValueName %> = <%= updatedValue %>D;
+    <%_ if (needsSmallerValueName) { _%>
+    private static final Double <%= smallerValueName %> = <%= defaultValue %>D - 1D;
+    <%_ } _%>
+  <%_ } else if (fieldType === 'BigDecimal') { _%>
+
+    private static final BigDecimal <%= defaultValueName %> = new BigDecimal(<%= defaultValue %>);
+    private static final BigDecimal <%= updatedValueName %> = new BigDecimal(<%= updatedValue %>);
+    <%_ if (needsSmallerValueName) { _%>
+    private static final BigDecimal <%= smallerValueName %> = new BigDecimal(<%= defaultValue %> - 1);
+    <%_ } _%>
+  <%_ } else if (fieldType === 'UUID') { _%>
+
+    private static final UUID <%= defaultValueName %> = UUID.randomUUID();
+    private static final UUID <%= updatedValueName %> = UUID.randomUUID();
+  <%_ } else if (fieldType === 'LocalDate') { _%>
+
+    private static final LocalDate <%= defaultValueName %> = LocalDate.ofEpochDay(0L);
+    private static final LocalDate <%= updatedValueName %> = LocalDate.now(ZoneId.systemDefault());
+    <%_ if (needsSmallerValueName) { _%>
+    private static final LocalDate <%= smallerValueName %> = LocalDate.ofEpochDay(-1L);
+    <%_ } _%>
+  <%_ } else if (fieldType === 'LocalTime') { _%>
+
+    private static final LocalTime <%= defaultValueName %> = LocalTime.NOON;
+    private static final LocalTime <%= updatedValueName %> = LocalTime.MAX.withNano(0);
+    <%_ if (needsSmallerValueName) { _%>
+    private static final LocalTime <%= smallerValueName %> = LocalTime.MIDNIGHT;
+    <%_ } _%>
+  <%_ } else if (fieldType === 'Instant') { _%>
+
+    private static final Instant <%= defaultValueName %> = Instant.ofEpochMilli(0L);
+    private static final Instant <%= updatedValueName %> = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+    <%_ if (needsSmallerValueName) { _%>
+    private static final Instant <%= smallerValueName %> = Instant.ofEpochMilli(-1L);
+    <%_ } _%>
+  <%_ } else if (fieldType === 'ZonedDateTime') { _%>
+
+    private static final ZonedDateTime <%= defaultValueName %> = ZonedDateTime.ofInstant(Instant.ofEpochMilli(0L), ZoneOffset.UTC);
+    private static final ZonedDateTime <%= updatedValueName %> = ZonedDateTime.now(ZoneId.systemDefault()).withNano(0);
+    <%_ if (needsSmallerValueName) { _%>
+    private static final ZonedDateTime <%= smallerValueName %> = ZonedDateTime.ofInstant(Instant.ofEpochMilli(-1L), ZoneOffset.UTC);
+    <%_ } _%>
+  <%_ } else if (fieldType === 'Duration') { _%>
+
+    private static final Duration <%= defaultValueName %> = Duration.ofHours(6);
+    private static final Duration <%= updatedValueName %> = Duration.ofHours(12);
+    <%_ if (needsSmallerValueName) { _%>
+    private static final Duration <%= smallerValueName %> = Duration.ofHours(5);
+    <%_ } _%>
+  <%_ } else if (fieldType === 'Boolean') { _%>
+
+    private static final Boolean <%= defaultValueName %> = false;
+    private static final Boolean <%= updatedValueName %> = true;
+  <%_ } else if (isBlob(field)) { _%>
+
+    private static final byte[] <%= defaultValueName %> = TestUtil.createByteArray(<%= field.fieldValidateRulesMinbytes ?? 1 %>, "0");
+    private static final byte[] <%= updatedValueName %> = TestUtil.createByteArray(<%= field.fieldValidateRulesMaxbytes ?? field.fieldValidateRulesMinbytes ?? 1 %>, "1");
+    private static final String <%= defaultValueName %>_CONTENT_TYPE = "image/jpg";
+    private static final String <%= updatedValueName %>_CONTENT_TYPE = "image/png";
+  <%_ } else if (field.fieldIsEnum) {
+        const enumValues = field.enumValues;
+  _%>
+
+    private static final <%= fieldType %> <%= defaultValueName %> = <%= fieldType %>.<%= enumValues[0].name %>;
+    private static final <%= fieldType %> <%= updatedValueName %> = <%= fieldType %>.<%= (enumValues[1] ?? enumValues[0]).name %>;
+  <%_ } _%>
 <%_ } _%>
+
+    private static final String ENTITY_API_URL = "/api/<%= entityApiUrl %>";
+
+    private final String applicationName = ConfigProvider.getConfig().getValue("application.name", String.class);
+
+    @AfterEach
+    public void deleteTheRecordsOfTheTest() {
+        TestUtil.deleteCreated();
+    }
 
     /**
-     * Create an entity for this test.
-     * <p>
-     * This is a static method, as tests for other entities might also need it,
-     * if they test an entity which requires the current entity.
+     * The body of a new record of this entity, with its default values and the records it cannot be saved without,
+     * created for it.
+     *
+     * This is a static method, as tests for other entities might also need it, if they test an entity which requires
+     * the current entity.
      */
-    public static <%= restClass %> createEntity() {
-        var <%= restInstance %> = new <%= restClass %>();
-        <%_ for (const field of fields.filter(field => !field.id)) { _%>
-        <%= restInstance %>.<%= field.propertyConsumerName %>(DEFAULT_<%= field.fieldNameUnderscored.toUpperCase(); %>);
-        <%_ } _%>
-        return <%= restInstance %>;
+    public static Map<String, Object> createEntity() {
+        Map<String, Object> body = new LinkedHashMap<>();
+<%_ if (givenId) { _%>
+        body.put("<%= idName %>", <%- idType === 'UUID' ? 'UUID.randomUUID()' : 'UUID.randomUUID().toString()' %>);
+<%_ } _%>
+<%- putFields('body', () => 'DEFAULT') %>
+<%_ for (const relationship of requiredRelationships) {
+      const other = relationship.otherEntity;
+      let related;
+      if (other.builtInUser) {
+        related = 'TestUtil.adminUser()';
+      } else if (other.builtInAuthority) {
+        related = 'Map.of("name", "ROLE_USER")';
+      } else {
+        // A one-to-one relationship, or the one of the id, has a record of its own; the others share one
+        const own = relationship.relationshipType === 'one-to-one' || relationship.id;
+        related = `Map.of("${other.primaryKey.name}", ${otherTestOf(relationship)}.createdId(${own ? 'false' : 'true'}))`;
+      }
+_%>
+        // A record it cannot be saved without
+        body.put("<%= relationship.propertyName %>", <%- relationship.collection ? `List.of(${related})` : related %>);
+<%_ } _%>
+        return body;
     }
 
-    @BeforeEach
-    public void initTest() {
-        <%= restInstance %> = createEntity();
+    /**
+     * The id of a record of this entity, deleted after the test: a record of another entity requires it. A record the
+     * test created is shared when it may be.
+     */
+    public static Object createdId(boolean shared) {
+<%_ if (writable) { _%>
+        if (shared) {
+            Optional<Object> created = TestUtil.createdOf(ENTITY_API_URL);
+            if (created.isPresent()) {
+                return created.orElseThrow();
+            }
+        }
+        Response response = asAdmin().contentType("application/json").body(TestUtil.json(createEntity())).post(ENTITY_API_URL);
+        assertThat(response.statusCode()).as("a record of <%= entityClass %>: %s", response.asString()).isEqualTo(201);
+        Object id = response.jsonPath().get("<%= idName %>");
+        TestUtil.created(ENTITY_API_URL, id);
+        return id;
+<%_ } else { _%>
+        // A read only entity: the records of its table
+        return asAdmin().get(ENTITY_API_URL).jsonPath().get("[0].<%= idName %>");
+<%_ } _%>
+    }
+<%_ if (writable) { _%>
+
+    /** Creates a record with a body, which the test deletes after it. */
+    private static Response create(Map<String, Object> body) {
+        Response response = asAdmin().contentType("application/json").body(TestUtil.json(body)).post(ENTITY_API_URL);
+        if (response.statusCode() == 201) {
+            TestUtil.created(ENTITY_API_URL, response.jsonPath().get("<%= idName %>"));
+        }
+        return response;
     }
 
-    <%_ if (!readOnly) { _%>
-<%- include('../../_partials/create', this); -%>
+    /** The id of a new record of the default values. */
+    private static <%= idType %> createDefault() {
+        Response response = create(createEntity());
+        assertThat(response.statusCode()).as(response.asString()).isEqualTo(201);
+        return TestUtil.read(response, <%= R %>.class).<%= idGetter %>;
+    }
 
-<%- include('../../_partials/create_with_field_required', this); -%>
+    /** The number of records of the entity. */
+    private static int count() {
+        Response response = asAdmin().get(ENTITY_API_URL<% if (paginated) { %> + "?size=1"<% } %>);
+        assertThat(response.statusCode()).isEqualTo(200);
+  <%_ if (paginated) { _%>
+        return Integer.parseInt(response.header("X-Total-Count"));
+  <%_ } else { _%>
+        return response.jsonPath().getList("$").size();
+  <%_ } _%>
+    }
 
-<%- include('../../_partials/update', this); -%>
+    /** The URL of a record. */
+    private static String url(Object id) {
+        return ENTITY_API_URL + "/" + id;
+    }
 
-<%- include('../../_partials/delete', this); -%>
+    @Test
+    public void create<%= entityClass %>() {
+        int databaseSizeBeforeCreate = count();
 
+        // Create the <%= entityClass %>
+        Response response = create(createEntity());
+
+        assertThat(response.statusCode()).as(response.asString()).isEqualTo(201);
+        <%= R %> created = TestUtil.read(response, <%= R %>.class);
+        String id = String.valueOf(created.<%= idGetter %>);
+        assertThat(response.header("Location")).isEqualTo(ENTITY_API_URL + "/" + id);
+        assertThat(response.header("X-" + applicationName + "-alert")).isEqualTo(<%- alertOf('created', 'id') %>);
+        assertThat(response.header("X-" + applicationName + "-params")).isEqualTo(id);
+        assertThat(response.header("Cache-Control")).contains("no-store");
+
+        // Validate the <%= entityClass %> in the database
+        assertThat(count()).isEqualTo(databaseSizeBeforeCreate + 1);
+        <%= R %> test<%= entityClass %> = TestUtil.read(asAdmin().get(url(created.<%= idGetter %>)), <%= R %>.class);
+<%- assertFields(`test${entityClass}`, () => 'DEFAULT') %>
+    }
+
+    @Test
+    public void create<%= entityClass %>WithAnUnknownProperty() {
+        Map<String, Object> body = createEntity();
+        body.put("nothing", "ignored");
+
+        // A property the entity does not have is ignored
+        assertThat(create(body).statusCode()).isEqualTo(201);
+    }
+  <%_ if (!givenId) { _%>
+
+    @Test
+    public void create<%= entityClass %>WithANullId() {
+        Map<String, Object> body = createEntity();
+        body.put("<%= idName %>", null);
+
+        // A null id is a creation, as a body without id
+        Response response = create(body);
+
+        assertThat(response.statusCode()).as(response.asString()).isEqualTo(201);
+        assertThat(TestUtil.read(response, <%= R %>.class).<%= idGetter %>).isNotNull();
+    }
+  <%_ } _%>
+
+    @Test
+    public void create<%= entityClass %>WithExistingId() {
+  <%_ if (givenId) { _%>
+        // Create the <%= entityClass %> with the ID of a record
+        Map<String, Object> body = createEntity();
+        assertThat(create(body).statusCode()).isEqualTo(201);
+        int databaseSizeBeforeCreate = count();
+  <%_ } else { _%>
+        int databaseSizeBeforeCreate = count();
+
+        // Create the <%= entityClass %> with an existing ID
+        Map<String, Object> body = createEntity();
+        body.put("<%= idName %>", <%- missingId %>);
+  <%_ } _%>
+
+        // An entity with an existing ID cannot be created, so this API call must fail
+        Response response = create(body);
+
+        assertBadRequestAlert(response, "idexists");
+
+        // Validate the <%= entityClass %> in the database
+        assertThat(count()).isEqualTo(databaseSizeBeforeCreate);
+    }
+  <%_ if (givenId) { _%>
+
+    @Test
+    public void create<%= entityClass %>WithoutId() {
+        int databaseSizeBeforeCreate = count();
+        Map<String, Object> body = createEntity();
+        body.remove("<%= idName %>");
+
+        // The id is given by the caller
+        Response response = create(body);
+
+        assertThat(response.statusCode()).isEqualTo(400);
+    <%_ if (primaryKey.fields.some(field => field.fieldValidationRequired)) { _%>
+        assertThat(fieldErrors(response)).extracting(error -> error.get("field")).containsExactly("<%= idName %>");
+    <%_ } else { _%>
+        assertBadRequestAlert(response, "idnull");
     <%_ } _%>
-<%- include('../../_partials/get_all', this); -%>
+        assertThat(count()).isEqualTo(databaseSizeBeforeCreate);
+    }
+    <%_ if (idType === 'String') { _%>
 
-<%- include('../../_partials/get', this); -%>
+    @Test
+    public void create<%= entityClass %>WithAnIdThatDoesNotFitInAPath() {
+        int databaseSizeBeforeCreate = count();
+
+        // An id that a URL cannot have is refused before the record is saved
+        for (String id : List.of("", ".", "..", "a/b", "a\\b", "a%b", "a;b", "a\u0000b", "a\u007fb")) {
+            Map<String, Object> body = createEntity();
+            body.put("<%= idName %>", id);
+
+            Response response = create(body);
+
+            assertThat(response.statusCode()).as(id).isEqualTo(400);
+            assertThat(problem(response).get("message")).as(id).isEqualTo("error.idinvalid");
+            assertThat(problem(response).get("params")).as(id).isEqualTo("<%= entityName %>");
+        }
+        assertThat(count()).isEqualTo(databaseSizeBeforeCreate);
+    }
+
+    @Test
+    public void create<%= entityClass %>WithAnIdThatIsEncodedInItsPath() {
+        String id = "a b?#&+." + UUID.randomUUID();
+        Map<String, Object> body = createEntity();
+        body.put("<%= idName %>", id);
+
+        // An id that only needs to be encoded in a URL is accepted, and its record read by its URL, encoded
+        Response response = create(body);
+
+        assertThat(response.statusCode()).as(response.asString()).isEqualTo(201);
+        String encoded = response.header("Location").substring((ENTITY_API_URL + "/").length());
+        assertThat(encoded).startsWith("a%20b%3F%23&+.");
+        Response read = asAdmin()
+            .urlEncodingEnabled(false)
+            .get(ENTITY_API_URL + "/" + encoded);
+        assertThat(read.statusCode()).isEqualTo(200);
+        assertThat(TestUtil.read(read, <%= R %>.class).<%= idGetter %>).isEqualTo(id);
+    }
+    <%_ } _%>
+  <%_ } _%>
+  <%_ if (uniqueFields.length > 0) { _%>
+
+    @Test
+    public void create<%= entityClass %>WithTheUniqueValueOfARecord() {
+        createDefault();
+        int databaseSizeBeforeTest = count();
+
+        // The <%= uniqueFields[0].propertyName %> of a record is refused to another one
+        Response response = create(createEntity());
+
+        assertThat(response.statusCode()).as(response.asString()).isEqualTo(400);
+        assertThat(count()).isEqualTo(databaseSizeBeforeTest);
+    }
+  <%_ } _%>
+  <%_ for (const field of requiredFields) { _%>
+
+    @Test
+    public void check<%= field.fieldInJavaBeanMethod %>IsRequired() {
+        int databaseSizeBeforeTest = count();
+        // set the field null
+        Map<String, Object> body = createEntity();
+        body.put("<%= field.propertyName %>", null);
+
+        // Create the <%= entityClass %>, which fails.
+        Response response = create(body);
+
+        assertValidationError(response, "<%= field.propertyName %>");
+        assertThat(fieldErrors(response))
+            .extracting(error -> error.get("code"))
+            .contains("NotNull");
+        assertThat(count()).isEqualTo(databaseSizeBeforeTest);
+    }
+  <%_ } _%>
+  <%_ for (const field of validatedFields) { _%>
+
+    @Test
+    public void check<%= field.fieldInJavaBeanMethod %>IsValidated() {
+        int databaseSizeBeforeTest = count();
+
+    <%_ for (const { rule, value } of breakingValues(field)) { _%>
+        // <%= rule %>
+        Map<String, Object> <%= rule %> = createEntity();
+        <%= rule %>.put("<%= field.propertyName %>", <%- value %>);
+        assertValidationError(create(<%= rule %>), "<%= field.propertyName %>");
+    <%_ } _%>
+
+        assertThat(count()).isEqualTo(databaseSizeBeforeTest);
+    }
+  <%_ } _%>
+  <%_ for (const relationship of validatedRelationships) { _%>
+
+    @Test
+    public void check<%= relationship.propertyNameCapitalized %>IsRequired() {
+        int databaseSizeBeforeTest = count();
+        // set the relationship null
+        Map<String, Object> body = createEntity();
+        body.put("<%= relationship.propertyName %>", null);
+
+        // Create the <%= entityClass %>, which fails.
+        Response response = create(body);
+
+        assertValidationError(response, "<%= relationship.propertyName %>");
+        assertThat(count()).isEqualTo(databaseSizeBeforeTest);
+    }
+  <%_ } _%>
+  <%_ if (unknownRelationship) { _%>
+
+    @Test
+    public void create<%= entityClass %>WithAnUnknownRelatedRecord() {
+        int databaseSizeBeforeTest = count();
+        Map<String, Object> body = createEntity();
+        Map<String, Object> unknown = Map.of("<%= unknownRelationship.otherEntity.primaryKey.name %>", <%- missingIdOf(unknownRelationship.otherEntity.primaryKey.type) %>);
+        body.put("<%= unknownRelationship.propertyName %>", <%- unknownRelationship.collection ? 'List.of(unknown)' : 'unknown' %>);
+
+        // A related record that does not exist is refused, nothing saved
+        Response response = create(body);
+
+        assertThat(response.statusCode()).as(response.asString()).isEqualTo(400);
+        assertThat(problem(response).get("message")).isEqualTo("error.dataIntegrityViolation");
+        assertThat(count()).isEqualTo(databaseSizeBeforeTest);
+    }
+  <%_ } _%>
+
+    @Test
+    public void create<%= entityClass %>WithAnUnreadableBody() {
+        for (String body : List.of("{", "[]", "")) {
+            Response response = asAdmin().contentType("application/json").body(body).post(ENTITY_API_URL);
+
+            // A body that cannot be read is a bad request, without field errors
+            assertThat(response.statusCode()).as(body).isEqualTo(400);
+            assertThat(problem(response).get("message")).as(body).isEqualTo("error.http.400");
+            assertThat(problem(response)).as(body).doesNotContainKey("fieldErrors");
+        }
+    }
+
+    @Test
+    public void create<%= entityClass %>WithAnUnsupportedMediaType() {
+        Response response = asAdmin().contentType("text/plain").body("text").post(ENTITY_API_URL);
+
+        assertThat(response.statusCode()).isEqualTo(415);
+        assertThat(problem(response).get("message")).isEqualTo("error.http.415");
+    }
+<%_ } _%>
+
+    @Test
+    public void getAll<%= entityClassPlural %>() {
+<%_ if (writable) { _%>
+        // Initialize the database
+        <%= idType %> id = createDefault();
+
+<%_ } _%>
+        // Get all the <%= entityInstancePlural %>
+        Response response = asAdmin().get(ENTITY_API_URL<% if (paginated) { %> + "?sort=<%= idName %>,desc"<% } %>);
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.header("Cache-Control")).contains("no-store");
+<%_ if (writable) { _%>
+        <%= R %> test<%= entityClass %> = TestUtil.readList(response, <%= R %>.class).stream().filter(record -> id.equals(record.<%= idGetter %>)).findFirst().orElseThrow();
+<%- assertFields(`test${entityClass}`, () => 'DEFAULT') %>
+<%_ } _%>
+    }
+
+    @Test
+    public void getAll<%= entityClassPlural %>WithoutAuthentication() {
+        Response response = given().get(ENTITY_API_URL);
+
+        assertThat(response.statusCode()).isEqualTo(401);
+        assertThat(response.header("WWW-Authenticate")).startsWith("Bearer");
+    }
+<%_ if (paginated) { _%>
+  <%_ if (writable) { _%>
+
+    @Test
+    public void getAll<%= entityClassPlural %>WithPagination() {
+        // Initialize the database
+        createDefault();
+        int total = count();
+
+        Response response = asAdmin().get(ENTITY_API_URL + "?sort=<%= idName %>,desc&page=0&size=1");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.jsonPath().getList("$")).hasSize(1);
+        assertThat(response.header("X-Total-Count")).isEqualTo(String.valueOf(total));
+        String link = response.header("Link");
+        assertThat(link)
+            .contains("page=0&size=1>; rel=\"first\"")
+            .contains("page=" + (total - 1) + "&size=1>; rel=\"last\"");
+
+        // A page after the last one is empty
+        response = asAdmin().get(ENTITY_API_URL + "?page=" + total + "&size=1");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.jsonPath().getList("$")).isEmpty();
+        assertThat(response.header("Link")).contains("rel=\"prev\"");
+    }
+  <%_ } _%>
+
+    @Test
+    public void getAll<%= entityClassPlural %>SortedByEachSortableProperty() {
+        for (String property : List.of(<%- sortableProperties.map(property => `"${property}"`).join(', ') %>)) {
+            Response response = asAdmin().get(ENTITY_API_URL + "?sort=" + property + ",desc");
+
+            assertThat(response.statusCode()).as(property).isEqualTo(200);
+        }
+    }
+
+    @Test
+    public void getAll<%= entityClassPlural %>SortedByAPropertyThatIsNotSortable() {
+        for (String property : List.of("nothing", "<%= idName %>.nothing", "<%= idName %>' or 1=1"<% if (binaryField) { %>, "<%= binaryField.propertyName %>"<% } %>)) {
+            Response response = asAdmin().get(ENTITY_API_URL + "?sort=" + property + ",desc");
+
+            assertBadRequestAlert(response, "notsortable");
+        }
+    }
+  <%_ if (tieBreak) { _%>
+
+    @Test
+    public void getAll<%= entityClassPlural %>WithEqualValuesSortedByTheirId() {
+        // Two records of the same <%= tieField.propertyName %>
+        <%= idType %> first = createDefault();
+        Map<String, Object> body = createEntity();
+    <%_ for (const field of uniqueFields) { _%>
+        body.put("<%= field.propertyName %>", <%= constantOf(field, 'UPDATED') %>);
+    <%_ } _%>
+        Response created = create(body);
+        assertThat(created.statusCode()).as(created.asString()).isEqualTo(201);
+        <%= idType %> second = TestUtil.read(created, <%= R %>.class).<%= idGetter %>;
+
+        // The id ends every sort, in its ascending order
+        for (String sort : List.of("<%= tieField.propertyName %>,asc", "<%= tieField.propertyName %>,desc")) {
+            Response response = asAdmin().get(ENTITY_API_URL + "?sort=" + sort + "&size=1000");
+
+            assertThat(response.statusCode()).isEqualTo(200);
+            assertThat(TestUtil.readList(response, <%= R %>.class))
+                .extracting(<%= R %>::<%= idGetter.replace('()', '') %>)
+                .filteredOn(id -> id.equals(first) || id.equals(second))
+                .containsExactly(first, second);
+        }
+    }
+  <%_ } _%>
+<%_ } else { _%>
+
+    @Test
+    public void getAll<%= entityClassPlural %>IgnoresTheSort() {
+        // A list without pagination is not sorted: the clients sort it
+        for (String sort : List.of("nothing,desc", "<%= idName %>,desc")) {
+            Response response = asAdmin().get(ENTITY_API_URL + "?sort=" + sort);
+
+            assertThat(response.statusCode()).as(sort).isEqualTo(200);
+        }
+    }
+<%_ } _%>
+<%_ if (quarkusEagerload) { _%>
+
+    @Test
+    public void getAll<%= entityClassPlural %>WithEagerRelationships() {
+        for (String eagerload : List.of("true", "false")) {
+            assertThat(
+                asAdmin()
+                    .get(ENTITY_API_URL + "?eagerload=" + eagerload)
+                    .statusCode()
+            )
+                .as(eagerload)
+                .isEqualTo(200);
+        }
+
+        // A value that is not a boolean
+        Response response = asAdmin().get(ENTITY_API_URL + "?eagerload=nothing");
+
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertThat(problem(response).get("message")).isEqualTo("error.http.400");
+    }
+<%_ } _%>
+<%_ if (writable) { _%>
+
+    @Test
+    public void get<%= entityClass %>() {
+        // Initialize the database
+        <%= idType %> id = createDefault();
+
+        // Get the <%= entityInstance %>
+        Response response = asAdmin().get(url(id));
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        <%= R %> test<%= entityClass %> = TestUtil.read(response, <%= R %>.class);
+        assertThat(test<%= entityClass %>.<%= idGetter %>).isEqualTo(id);
+<%- assertFields(`test${entityClass}`, () => 'DEFAULT') %>
+    }
+<%_ } _%>
+
+    @Test
+    public void getNonExisting<%= entityClass %>() {
+        // Get the <%= entityInstance %>
+        Response response = asAdmin().get(ENTITY_API_URL + "/" + <%- missingId %>);
+
+        assertThat(response.statusCode()).isEqualTo(404);
+        assertThat(problem(response).get("message")).isEqualTo("error.http.404");
+    }
+<%_ if (numericId || idType === 'UUID') { _%>
+
+    @Test
+    public void get<%= entityClass %>OfAnIdOfAnotherType() {
+        Response response = asAdmin().get(ENTITY_API_URL + "/abc");
+
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertThat(problem(response).get("message")).isEqualTo("error.http.400");
+    }
+<%_ } _%>
+<%_ if (filtered && writable) { _%>
+
+    @Test
+    public void get<%= entityClassPlural %>ByIdFiltering() {
+        // Initialize the database
+        <%= idType %> id = createDefault();
+
+        default<%= entityClass %>ShouldBeFound(id, "<%= idName %>.equals", id);
+        default<%= entityClass %>ShouldNotBeFound(id, "<%= idName %>.notEquals", id);
+        default<%= entityClass %>ShouldBeFound(id, "<%= idName %>.in", id);
+        default<%= entityClass %>ShouldNotBeFound(id, "<%= idName %>.in", <%- missingId %>);
+  <%_ if (numericId) { _%>
+        default<%= entityClass %>ShouldBeFound(id, "<%= idName %>.greaterThanOrEqual", id);
+        default<%= entityClass %>ShouldNotBeFound(id, "<%= idName %>.greaterThan", id);
+        default<%= entityClass %>ShouldBeFound(id, "<%= idName %>.lessThanOrEqual", id);
+        default<%= entityClass %>ShouldNotBeFound(id, "<%= idName %>.lessThan", id);
+  <%_ } _%>
+    }
+  <%_ for (const field of filteredFields) {
+        const defaultValue = filterValueOf(field, constantOf(field, 'DEFAULT'));
+        const updatedValue = filterValueOf(field, constantOf(field, 'UPDATED'));
+        const smallerValue = filterValueOf(field, constantOf(field, 'SMALLER'));
+        const twoValues = !field.fieldIsEnum || field.enumValues.length > 1;
+  _%>
+
+    @Test
+    public void getAll<%= entityClassPlural %>By<%= field.fieldInJavaBeanMethod %>() {
+        // Initialize the database
+        <%= idType %> id = createDefault();
+
+        default<%= entityClass %>ShouldBeFound(id, "<%= field.propertyName %>.equals", <%- defaultValue %>);
+        default<%= entityClass %>ShouldNotBeFound(id, "<%= field.propertyName %>.notEquals", <%- defaultValue %>);
+        default<%= entityClass %>ShouldBeFound(id, "<%= field.propertyName %>.specified", true);
+        default<%= entityClass %>ShouldNotBeFound(id, "<%= field.propertyName %>.specified", false);
+    <%_ if (twoValues) { _%>
+        default<%= entityClass %>ShouldNotBeFound(id, "<%= field.propertyName %>.equals", <%- updatedValue %>);
+        default<%= entityClass %>ShouldBeFound(id, "<%= field.propertyName %>.notEquals", <%- updatedValue %>);
+        default<%= entityClass %>ShouldBeFound(id, "<%= field.propertyName %>.in", <%- defaultValue %> + "," + <%- updatedValue %>);
+        default<%= entityClass %>ShouldNotBeFound(id, "<%= field.propertyName %>.in", <%- updatedValue %>);
+    <%_ } _%>
+    <%_ if (field.fieldType === 'String') { _%>
+        default<%= entityClass %>ShouldBeFound(id, "<%= field.propertyName %>.contains", <%- defaultValue %>);
+        default<%= entityClass %>ShouldNotBeFound(id, "<%= field.propertyName %>.contains", <%- updatedValue %>);
+        default<%= entityClass %>ShouldNotBeFound(id, "<%= field.propertyName %>.doesNotContain", <%- defaultValue %>);
+        default<%= entityClass %>ShouldBeFound(id, "<%= field.propertyName %>.doesNotContain", <%- updatedValue %>);
+    <%_ } _%>
+    <%_ if (hasSmallerValue(field)) { _%>
+        default<%= entityClass %>ShouldBeFound(id, "<%= field.propertyName %>.greaterThanOrEqual", <%- defaultValue %>);
+        default<%= entityClass %>ShouldBeFound(id, "<%= field.propertyName %>.greaterThan", <%- smallerValue %>);
+        default<%= entityClass %>ShouldNotBeFound(id, "<%= field.propertyName %>.greaterThan", <%- defaultValue %>);
+        default<%= entityClass %>ShouldBeFound(id, "<%= field.propertyName %>.lessThanOrEqual", <%- defaultValue %>);
+        default<%= entityClass %>ShouldNotBeFound(id, "<%= field.propertyName %>.lessThanOrEqual", <%- smallerValue %>);
+        default<%= entityClass %>ShouldNotBeFound(id, "<%= field.propertyName %>.lessThan", <%- defaultValue %>);
+    <%_ } _%>
+    }
+  <%_ } _%>
+
+    @Test
+    public void getAll<%= entityClassPlural %>ByAFilterThatIsNotOfTheEntity() {
+        // Initialize the database
+        <%= idType %> id = createDefault();
+
+        // A filter the entity does not have is left out, and distinct changes nothing
+        default<%= entityClass %>ShouldBeFound(id, "nothing.equals", "nothing");
+        default<%= entityClass %>ShouldBeFound(id, "distinct", true);
+    }
+  <%_ if (mismatchedField) { _%>
+
+    @Test
+    public void getAll<%= entityClassPlural %>ByAValueOfAnotherType() {
+        Response response = asAdmin().get(ENTITY_API_URL + "?<%= mismatchedField.propertyName %>.equals=nothing");
+
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertThat(problem(response).get("message")).isEqualTo("error.validation");
+        assertThat(fieldErrors(response)).extracting(error -> error.get("objectName")).containsExactly("<%= entityInstance %>Criteria");
+        assertThat(fieldErrors(response)).extracting(error -> error.get("field")).containsExactly("<%= mismatchedField.propertyName %>.equals");
+        assertThat(fieldErrors(response)).extracting(error -> error.get("message")).containsExactly("typeMismatch");
+    }
+  <%_ } _%>
+
+    /**
+     * Executes the search with a filter, and checks that the default entity is returned.
+     */
+    private void default<%= entityClass %>ShouldBeFound(<%= idType %> id, String filter, Object value) {
+        Response response = asAdmin().queryParam("<%= idName %>.equals", id).queryParam(filter, value).get(ENTITY_API_URL);
+
+        assertThat(response.statusCode()).as(filter).isEqualTo(200);
+        assertThat(TestUtil.readList(response, <%= R %>.class)).as(filter).extracting(<%= R %>::<%= idGetter.replace('()', '') %>).containsExactly(id);
+    }
+
+    /**
+     * Executes the search with a filter, and checks that the default entity is not returned.
+     */
+    private void default<%= entityClass %>ShouldNotBeFound(<%= idType %> id, String filter, Object value) {
+        Response response = asAdmin().queryParam("<%= idName %>.equals", id).queryParam(filter, value).get(ENTITY_API_URL);
+
+        assertThat(response.statusCode()).as(filter).isEqualTo(200);
+        assertThat(response.jsonPath().getList("$")).as(filter).isEmpty();
+    }
+<%_ } _%>
+<%_ if (writable) { _%>
+  <%_ if (updatable) { _%>
+
+    @Test
+    public void putExisting<%= entityClass %>() {
+        // Initialize the database
+        <%= idType %> id = createDefault();
+        int databaseSizeBeforeUpdate = count();
+
+        // Update the <%= entityInstance %>
+        Map<String, Object> body = TestUtil.readMap(asAdmin().get(url(id)));
+<%- putFields('body', () => 'UPDATED') %>
+
+        Response response = asAdmin().contentType("application/json").body(TestUtil.json(body)).put(url(id));
+
+        assertThat(response.statusCode()).as(response.asString()).isEqualTo(200);
+        assertThat(response.header("X-" + applicationName + "-alert")).isEqualTo(<%- alertOf('updated', 'String.valueOf(id)') %>);
+        assertThat(response.header("X-" + applicationName + "-params")).isEqualTo(String.valueOf(id));
+
+        // Validate the <%= entityClass %> in the database
+        assertThat(count()).isEqualTo(databaseSizeBeforeUpdate);
+        <%= R %> test<%= entityClass %> = TestUtil.read(asAdmin().get(url(id)), <%= R %>.class);
+<%- assertFields(`test${entityClass}`, () => 'UPDATED') %>
+    }
+
+    @Test
+    public void putNonExisting<%= entityClass %>() {
+        Map<String, Object> body = createEntity();
+        body.put("<%= idName %>", <%- missingId %>);
+
+        // An entity that does not exist cannot be updated
+        Response response = asAdmin().contentType("application/json").body(TestUtil.json(body)).put(url(body.get("<%= idName %>")));
+
+        assertBadRequestAlert(response, "idnotfound");
+    }
+
+    @Test
+    public void putWithIdMismatch<%= entityClass %>() {
+        // Initialize the database
+        <%= idType %> id = createDefault();
+        Map<String, Object> body = TestUtil.readMap(asAdmin().get(url(id)));
+
+        // The id of the URL is not the one of the entity
+        Response response = asAdmin().contentType("application/json").body(TestUtil.json(body)).put(url(<%- missingId %>));
+
+        assertBadRequestAlert(response, "idinvalid");
+    }
+
+    @Test
+    public void putWithoutId<%= entityClass %>() {
+        // Initialize the database
+        <%= idType %> id = createDefault();
+        Map<String, Object> body = TestUtil.readMap(asAdmin().get(url(id)));
+        body.remove("<%= idName %>");
+
+        // The entity has no id
+        Response response = asAdmin().contentType("application/json").body(TestUtil.json(body)).put(url(id));
+
+    <%_ if (givenId && primaryKey.fields.some(field => field.fieldValidationRequired)) { _%>
+        // An id given by the caller is a required field
+        assertValidationError(response, "<%= idName %>");
+    <%_ } else { _%>
+        assertBadRequestAlert(response, "idnull");
+    <%_ } _%>
+    }
+
+    @Test
+    public void putAndPatchOfTheList<%= entityClass %>AreNotAllowed() {
+        // An entity is updated at the URL of its id only
+        for (String method : List.of("PUT", "PATCH")) {
+            Response response = asAdmin().contentType("application/json").body("{}").request(method, ENTITY_API_URL);
+
+            assertThat(response.statusCode()).as(method).isEqualTo(405);
+            assertThat(problem(response).get("message")).as(method).isEqualTo("error.http.405");
+            assertThat(allow(response)).as(method).contains("GET", "POST").doesNotContain("PUT", "PATCH");
+        }
+    }
+    <%_ if (testFields.length > 0) { _%>
+
+    @Test
+    public void partialUpdate<%= entityClass %>WithPatch() {
+        // Initialize the database
+        <%= idType %> id = createDefault();
+        int databaseSizeBeforeUpdate = count();
+
+        // Update some fields of the <%= entityInstance %>: the other ones keep their value
+        Map<String, Object> patch = new LinkedHashMap<>();
+        patch.put("<%= idName %>", id);
+<%- putFields('patch', () => 'UPDATED', patchedFields) %>
+
+        Response response = asAdmin().contentType("application/merge-patch+json").body(TestUtil.json(patch)).patch(url(id));
+
+        assertThat(response.statusCode()).as(response.asString()).isEqualTo(200);
+        assertThat(response.header("X-" + applicationName + "-alert")).isEqualTo(<%- alertOf('updated', 'String.valueOf(id)') %>);
+        assertThat(response.header("X-" + applicationName + "-params")).isEqualTo(String.valueOf(id));
+
+        // Validate the <%= entityClass %> in the database
+        assertThat(count()).isEqualTo(databaseSizeBeforeUpdate);
+        <%= R %> test<%= entityClass %> = TestUtil.read(asAdmin().get(url(id)), <%= R %>.class);
+<%- assertFields(`test${entityClass}`, field => (patchedFields.includes(field) ? 'UPDATED' : 'DEFAULT')) %>
+    }
+
+    @Test
+    public void fullUpdate<%= entityClass %>WithPatch() {
+        // Initialize the database
+        <%= idType %> id = createDefault();
+
+        // Update every field of the <%= entityInstance %>
+        Map<String, Object> patch = new LinkedHashMap<>();
+        patch.put("<%= idName %>", id);
+<%- putFields('patch', () => 'UPDATED') %>
+
+        Response response = asAdmin().contentType("application/merge-patch+json").body(TestUtil.json(patch)).patch(url(id));
+
+        assertThat(response.statusCode()).as(response.asString()).isEqualTo(200);
+
+        // Validate the <%= entityClass %> in the database
+        <%= R %> test<%= entityClass %> = TestUtil.read(asAdmin().get(url(id)), <%= R %>.class);
+<%- assertFields(`test${entityClass}`, () => 'UPDATED') %>
+    }
+      <%_ const removable = testFields.find(field => !rulesOf(field).includes('required')); _%>
+      <%_ if (removable) { _%>
+
+    @Test
+    public void patchRemovesAValueWithANull<%= entityClass %>() {
+        // Initialize the database
+        <%= idType %> id = createDefault();
+
+        // A null in a merge patch removes the value of its property
+        Map<String, Object> patch = new LinkedHashMap<>();
+        patch.put("<%= idName %>", id);
+        patch.put("<%= removable.propertyName %>", null);
+        Response response = asAdmin().contentType("application/merge-patch+json").body(TestUtil.json(patch)).patch(url(id));
+
+        assertThat(response.statusCode()).as(response.asString()).isEqualTo(200);
+        assertThat(TestUtil.read(asAdmin().get(url(id)), <%= R %>.class).get<%= removable.fieldInJavaBeanMethod %>()).isNull();
+    }
+      <%_ } _%>
+    <%_ } _%>
+
+    @Test
+    public void patchNonExisting<%= entityClass %>() {
+        Object id = <%- missingId %>;
+
+        // An entity that does not exist cannot be updated
+        Response response = asAdmin().contentType("application/merge-patch+json").body(TestUtil.json(Map.of("<%= idName %>", id))).patch(url(id));
+
+        assertBadRequestAlert(response, "idnotfound");
+    }
+
+    @Test
+    public void patchWithIdMismatch<%= entityClass %>() {
+        // Initialize the database
+        <%= idType %> id = createDefault();
+
+        // The id of the URL is not the one of the patch
+        Response response = asAdmin().contentType("application/merge-patch+json").body(TestUtil.json(Map.of("<%= idName %>", id))).patch(url(<%- missingId %>));
+
+        assertBadRequestAlert(response, "idinvalid");
+    }
+
+    @Test
+    public void patchWithoutId<%= entityClass %>() {
+        // Initialize the database
+        <%= idType %> id = createDefault();
+
+        // The patch has no id
+        Response response = asAdmin().contentType("application/merge-patch+json").body("{}").patch(url(id));
+
+        assertBadRequestAlert(response, "idnull");
+    }
+  <%_ } else { _%>
+
+    @Test
+    public void putAndPatchAreNotAllowed<%= entityClass %>() {
+        // Initialize the database
+        <%= idType %> id = createDefault();
+        Map<String, Object> body = TestUtil.readMap(asAdmin().get(url(id)));
+
+        // An entity with nothing to update but its id is not updated
+        for (String method : List.of("PUT", "PATCH")) {
+            Response response = asAdmin().contentType("application/json").body(TestUtil.json(body)).request(method, url(id));
+
+            assertThat(response.statusCode()).as(method).isEqualTo(405);
+            assertThat(problem(response).get("message")).as(method).isEqualTo("error.http.405");
+            assertThat(allow(response)).as(method).contains("DELETE", "GET").doesNotContain("PUT", "PATCH");
+        }
+    }
+  <%_ } _%>
+
+    @Test
+    public void delete<%= entityClass %>() {
+        // Initialize the database
+        <%= idType %> id = createDefault();
+        int databaseSizeBeforeDelete = count();
+
+        // Delete the <%= entityInstance %>
+        Response response = asAdmin().delete(url(id));
+
+        assertThat(response.statusCode()).isEqualTo(204);
+        assertThat(response.header("X-" + applicationName + "-alert")).isEqualTo(<%- alertOf('deleted', 'String.valueOf(id)') %>);
+        assertThat(response.header("X-" + applicationName + "-params")).isEqualTo(String.valueOf(id));
+
+        // Validate the database contains one less item
+        assertThat(count()).isEqualTo(databaseSizeBeforeDelete - 1);
+        assertThat(asAdmin().get(url(id)).statusCode()).isEqualTo(404);
+    }
+
+    @Test
+    public void deleteNonExisting<%= entityClass %>() {
+        // Deleting an entity that does not exist is not an error
+        Response response = asAdmin().delete(ENTITY_API_URL + "/" + <%- missingId %>);
+
+        assertThat(response.statusCode()).isEqualTo(204);
+    }
+
+    /**
+     * Checks a refusal of the resource: a problem with the key of the error and the name of the entity, also as headers.
+     */
+    private void assertBadRequestAlert(Response response, String errorKey) {
+        assertThat(response.statusCode()).as(response.asString()).isEqualTo(400);
+        assertThat(problem(response).get("message")).isEqualTo("error." + errorKey);
+        assertThat(problem(response).get("params")).isEqualTo("<%= entityName %>");
+        assertThat(problem(response)).doesNotContainKey("detail");
+        assertThat(response.header("X-" + applicationName + "-error")).isEqualTo(<%- enableTranslation ? '"error." + errorKey' : 'response.header("X-" + applicationName + "-error")' %>);
+        assertThat(response.header("X-" + applicationName + "-params")).isEqualTo("<%= entityName %>");
+    }
+
+    /**
+     * Checks a validation error of a field: its problem, its field errors, and nothing saved.
+     */
+    private void assertValidationError(Response response, String field) {
+        assertThat(response.statusCode()).as(response.asString()).isEqualTo(400);
+        assertThat(problem(response).get("type")).isEqualTo("https://www.jhipster.tech/problem/constraint-violation");
+        assertThat(problem(response).get("message")).isEqualTo("error.validation");
+        assertThat(problem(response).get("detail")).isEqualTo("Validation error on the server.");
+        assertThat(fieldErrors(response)).extracting(error -> error.get("field")).contains(field);
+        assertThat(fieldErrors(response)).extracting(error -> error.get("objectName")).containsOnly("<%= entityInstance %>");
+    }
+<%_ } else if (paginated) { _%>
+
+    /**
+     * Checks a refusal of the resource: a problem with the key of the error and the name of the entity, also as headers.
+     */
+    private void assertBadRequestAlert(Response response, String errorKey) {
+        assertThat(response.statusCode()).as(response.asString()).isEqualTo(400);
+        assertThat(problem(response).get("message")).isEqualTo("error." + errorKey);
+        assertThat(problem(response).get("params")).isEqualTo("<%= entityName %>");
+        assertThat(response.header("X-" + applicationName + "-params")).isEqualTo("<%= entityName %>");
+    }
+<%_ } _%>
 }

@@ -16,7 +16,7 @@
  See the License for the specific language governing permissions and
  limitations under the License.
 -%>
-package <%= packageName %>.service.criteria;
+package <%= packageName %>.web.util;
 
 import <%= packageName %>.repository.EntityQueries.Condition;
 import <%= packageName %>.web.rest.errors.FieldErrorVM;
@@ -107,7 +107,11 @@ public final class EntityFilter {
         List<FieldErrorVM> errors = new ArrayList<>();
         for (Map.Entry<String, List<String>> entry : query.entrySet()) {
             String key = entry.getKey();
-            List<String> values = entry.getValue().stream().filter(value -> value != null && !value.isBlank()).toList();
+            List<String> values = entry
+                .getValue()
+                .stream()
+                .filter(value -> value != null && !value.isBlank())
+                .toList();
             if (key.equals("distinct")) {
                 if (!values.isEmpty() && toBoolean(values.get(0)) == null) {
                     errors.add(typeMismatch(objectName, key));

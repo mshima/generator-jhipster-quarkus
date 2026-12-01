@@ -14,7 +14,7 @@ exports[`SubGenerator quarkus:data-relational of quarkus JHipster blueprint > ru
   "src/main/java/com/mycompany/myapp/repository/EntityQueries.java": {
     "stateCleared": "modified",
   },
-  "src/main/java/com/mycompany/myapp/service/criteria/EntityFilter.java": {
+  "src/main/java/com/mycompany/myapp/web/util/EntityFilter.java": {
     "stateCleared": "modified",
   },
   "src/main/resources/config/liquibase/changelog/00000000000000_initial_schema.xml": {

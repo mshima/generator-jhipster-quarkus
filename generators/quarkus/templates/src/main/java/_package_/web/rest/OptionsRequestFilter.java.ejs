@@ -20,6 +20,7 @@ package <%= packageName %>.web.rest;
 
 import jakarta.inject.Inject;
 import jakarta.ws.rs.HttpMethod;
+import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.Response;
@@ -28,7 +29,7 @@ import org.jboss.resteasy.reactive.server.ServerRequestFilter;
 
 /**
  * Answers {@code OPTIONS} on a path with the methods of that path only in {@code Allow}, and an empty body; a path no
- * route has goes on to the 404. The preflight of CORS is answered before, by the CORS filter.
+ * route has is a 404. The preflight of CORS is answered before, by the CORS filter.
  */
 public class OptionsRequestFilter {
 
@@ -42,7 +43,8 @@ public class OptionsRequestFilter {
         }
         Set<String> allowed = resourceMethods.options(request.getUriInfo().getPath());
         if (allowed.isEmpty()) {
-            return null;
+            // No route has the path: the 404 of the API, not the methods the framework would list
+            throw new NotFoundException();
         }
         return Response.ok().header(HttpHeaders.ALLOW, String.join(", ", allowed)).build();
     }

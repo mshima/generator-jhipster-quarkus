@@ -152,6 +152,9 @@ exports[`SubGenerator server of quarkus JHipster blueprint > run > should succee
   "src/main/java/com/mycompany/myapp/repository/EntityQueries.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/repository/RelatedEntityNotFoundException.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/repository/UserRepository.java": {
     "stateCleared": "modified",
   },
@@ -222,12 +225,6 @@ exports[`SubGenerator server of quarkus JHipster blueprint > run > should succee
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/service/UsernameAlreadyUsedException.java": {
-    "stateCleared": "modified",
-  },
-  "src/main/java/com/mycompany/myapp/service/criteria/EntityFilter.java": {
-    "stateCleared": "modified",
-  },
-  "src/main/java/com/mycompany/myapp/service/criteria/package-info.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/service/dto/AdminUserDTO.java": {
@@ -323,9 +320,6 @@ exports[`SubGenerator server of quarkus JHipster blueprint > run > should succee
   "src/main/java/com/mycompany/myapp/web/rest/errors/ProblemException.java": {
     "stateCleared": "modified",
   },
-  "src/main/java/com/mycompany/myapp/web/rest/errors/RelatedEntityNotFoundException.java": {
-    "stateCleared": "modified",
-  },
   "src/main/java/com/mycompany/myapp/web/rest/errors/UnreadableBodyException.java": {
     "stateCleared": "modified",
   },
@@ -345,6 +339,9 @@ exports[`SubGenerator server of quarkus JHipster blueprint > run > should succee
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/web/rest/vm/package-info.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/web/util/EntityFilter.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/web/util/HeaderUtil.java": {
@@ -410,13 +407,16 @@ exports[`SubGenerator server of quarkus JHipster blueprint > run > should succee
   "src/test/java/com/mycompany/myapp/TestUtil.java": {
     "stateCleared": "modified",
   },
-  "src/test/java/com/mycompany/myapp/builder/UserBuilder.java": {
+  "src/test/java/com/mycompany/myapp/config/CorsTest.java": {
+    "stateCleared": "modified",
+  },
+  "src/test/java/com/mycompany/myapp/config/CorsWithoutOriginsTest.java": {
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/config/LocalDateProviderTest.java": {
     "stateCleared": "modified",
   },
-  "src/test/java/com/mycompany/myapp/config/mock/JHipsterPropertiesMock.java": {
+  "src/test/java/com/mycompany/myapp/config/SecretSamplesTest.java": {
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/domain/AssertUtils.java": {
@@ -428,10 +428,13 @@ exports[`SubGenerator server of quarkus JHipster blueprint > run > should succee
   "src/test/java/com/mycompany/myapp/domain/UserTest.java": {
     "stateCleared": "modified",
   },
-  "src/test/java/com/mycompany/myapp/infrastructure/EmailServerResource.java": {
+  "src/test/java/com/mycompany/myapp/security/PathSecurityRuleTest.java": {
     "stateCleared": "modified",
   },
-  "src/test/java/com/mycompany/myapp/infrastructure/InjectMailServer.java": {
+  "src/test/java/com/mycompany/myapp/security/SecurityHeadersTest.java": {
+    "stateCleared": "modified",
+  },
+  "src/test/java/com/mycompany/myapp/security/jwt/TokenVerificationTest.java": {
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/service/MailServiceTest.java": {
@@ -440,19 +443,13 @@ exports[`SubGenerator server of quarkus JHipster blueprint > run > should succee
   "src/test/java/com/mycompany/myapp/service/mapper/UserMapperTest.java": {
     "stateCleared": "modified",
   },
-  "src/test/java/com/mycompany/myapp/utility/IntegrationTestBase.java": {
-    "stateCleared": "modified",
-  },
-  "src/test/java/com/mycompany/myapp/web/rest/AccountResourceIT.java": {
-    "stateCleared": "modified",
-  },
   "src/test/java/com/mycompany/myapp/web/rest/AccountResourceTest.java": {
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/web/rest/AuthorityResourceTest.java": {
     "stateCleared": "modified",
   },
-  "src/test/java/com/mycompany/myapp/web/rest/ManagementInfoResourceTest.java": {
+  "src/test/java/com/mycompany/myapp/web/rest/ManagementEndpointSensitivityTest.java": {
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/web/rest/UserJWTControllerTest.java": {

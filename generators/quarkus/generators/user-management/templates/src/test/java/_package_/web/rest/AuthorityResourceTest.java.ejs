@@ -16,94 +16,151 @@
  See the License for the specific language governing permissions and
  limitations under the License.
 -%>
-package <%=packageName%>.web.rest;
+<%_ // The authorities of the entity Authority: its writes ask the administrator, its reads the authorities of the entity too
+    const readAuthorities = locals.quarkusAuthorityReadAuthorities ?? ['ROLE_ADMIN'];
+_%>
+package <%= packageName %>.web.rest;
 
-<%_ if (databaseType === 'mongodb') { _%>
-import io.mongock.driver.mongodb.sync.v4.driver.MongoSync4Driver;
-import io.mongock.runner.standalone.MongockStandalone;
-import com.mongodb.client.MongoClient;
-import org.eclipse.microprofile.config.inject.ConfigProperty;
-<%_ } _%>
+import static <%= packageName %>.TestUtil.as;
+import static <%= packageName %>.TestUtil.asAdmin;
+import static <%= packageName %>.TestUtil.asUser;
+import static <%= packageName %>.TestUtil.problem;
+import static io.restassured.RestAssured.given;
+import static org.assertj.core.api.Assertions.assertThat;
 
-import <%=packageName%>.TestUtil;
-import <%=packageName%>.security.AuthoritiesConstants;
-<%_ if (databaseType === 'sql') { _%>
-import io.quarkus.liquibase.LiquibaseFactory;
-<%_ } _%>
+import <%= packageName %>.TestUtil;
 import io.quarkus.test.junit.QuarkusTest;
-<%_ if (databaseType === 'sql') { _%>
-import liquibase.Liquibase;
-<%_ } else if (databaseType === 'mongodb') { _%>
-import org.eclipse.microprofile.config.inject.ConfigProperty;
-<%_ } _%>
-import org.junit.jupiter.api.BeforeEach;
+import io.restassured.response.Response;
+import java.util.List;
+import java.util.Map;
+import org.eclipse.microprofile.config.ConfigProvider;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
-import jakarta.inject.Inject;
-
-import static io.restassured.RestAssured.given;
-import static jakarta.ws.rs.core.MediaType.APPLICATION_JSON;
-import static jakarta.ws.rs.core.Response.Status.OK;
-import static org.hamcrest.Matchers.*;
-
+/**
+ * Tests of the authorities ({@link AuthorityResource}): the administrator writes them, and reads them<% if (readAuthorities.length > 1) { %> with <%= readAuthorities.slice(1).join(', ') %><% } %>.
+ */
 @QuarkusTest
-class AuthorityResourceTest {
+public class AuthorityResourceTest {
 
-    String adminToken;
+    private static final String API = "/api/authorities";
 
-<%_ if (databaseType === 'sql') { _%>
-    @Inject
-    LiquibaseFactory liquibaseFactory;
-<%_ } else if (databaseType === 'mongodb') { _%>
-    @Inject
-    MongoClient mongoClient;
+    private final String applicationName = ConfigProvider.getConfig().getValue("application.name", String.class);
 
-    @ConfigProperty(name = "quarkus.mongodb.database")
-    String databaseName;
-<%_ } _%>
-
-    @BeforeEach
-    public void authenticateAdmin() {
-        this.adminToken = TestUtil.getAdminToken();
+    @AfterEach
+    public void deleteTheAuthoritiesOfTheTest() {
+        TestUtil.deleteCreated();
     }
 
-<%_ if (databaseType === 'sql') { _%>
-    @BeforeEach
-    public void databaseFixture() throws Exception {
-        try (Liquibase liquibase = liquibaseFactory.createLiquibase()) {
-            liquibase.dropAll();
-            liquibase.validate();
-            liquibase.update(liquibaseFactory.createContexts(), liquibaseFactory.createLabels());
+    private static Response create(String name) {
+        Response response = asAdmin()
+            .contentType("application/json")
+            .body(TestUtil.json(Map.of("name", name)))
+            .post(API);
+        if (response.statusCode() == 201) {
+            TestUtil.created(API, name);
         }
+        return response;
     }
-<%_ } else if (databaseType === 'mongodb') { _%>
-    @BeforeEach
-    public void databaseFixture() {
-        mongoClient.getDatabase(databaseName).drop();
-
-        MongockStandalone
-            .builder()
-            .setDriver(MongoSync4Driver.withDefaultLock(mongoClient, databaseName))
-            .addChangeLogsScanPackage("<%=packageName%>.config.dbmigrations")
-            .buildRunner()
-            .execute();
-    }
-<%_ } _%>
 
     @Test
     public void getAllAuthorities() {
-        given()
-            .auth()
-            .preemptive()
-            .oauth2(adminToken)
-            .contentType(APPLICATION_JSON)
-            .accept(APPLICATION_JSON)
-        .when()
-            .get("/api/authorities")
-        .then()
-            .statusCode(OK.getStatusCode())
-            .contentType(APPLICATION_JSON)
-            .body("$", hasSize(greaterThan(0)))
-            .body("$", hasItems(AuthoritiesConstants.USER, AuthoritiesConstants.ADMIN));
+        Response response = asAdmin().get(API);
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.jsonPath().getList("name", String.class)).contains("ROLE_ADMIN", "ROLE_USER");
+    }
+
+    @Test
+    public void createAuthority() {
+        Response response = create("ROLE_TEST_CREATE");
+
+        assertThat(response.statusCode()).as(response.asString()).isEqualTo(201);
+        assertThat(response.header("Location")).isEqualTo(API + "/ROLE_TEST_CREATE");
+        assertThat(response.header("X-" + applicationName + "-alert")).isEqualTo(applicationName + ".adminAuthority.created");
+        assertThat(
+            asAdmin()
+                .get(API + "/ROLE_TEST_CREATE")
+                .jsonPath()
+                .getString("name")
+        ).isEqualTo("ROLE_TEST_CREATE");
+    }
+
+    @Test
+    public void createExistingAuthority() {
+        Response response = create("ROLE_USER");
+
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertThat(problem(response).get("message")).isEqualTo("error.idexists");
+        assertThat(problem(response).get("params")).isEqualTo("adminAuthority");
+    }
+
+    @Test
+    public void createAuthorityOfANameThatDoesNotFitInAPath() {
+        for (String name : List.of("", "..", "ROLE/TEST", "ROLE%TEST", "ROLE;TEST")) {
+            Response response = create(name);
+
+            assertThat(response.statusCode()).as(name).isEqualTo(400);
+            assertThat(problem(response).get("message")).as(name).isEqualTo("error.idinvalid");
+        }
+    }
+
+    @Test
+    public void getNonExistingAuthority() {
+        Response response = asAdmin().get(API + "/ROLE_NOTHING");
+
+        assertThat(response.statusCode()).isEqualTo(404);
+        assertThat(problem(response).get("message")).isEqualTo("error.http.404");
+    }
+
+    @Test
+    public void deleteAuthority() {
+        create("ROLE_TEST_DELETE");
+
+        Response response = asAdmin().delete(API + "/ROLE_TEST_DELETE");
+
+        assertThat(response.statusCode()).isEqualTo(204);
+        assertThat(response.header("X-" + applicationName + "-alert")).isEqualTo(applicationName + ".adminAuthority.deleted");
+        assertThat(
+            asAdmin()
+                .get(API + "/ROLE_TEST_DELETE")
+                .statusCode()
+        ).isEqualTo(404);
+    }
+
+    @Test
+    public void deleteNonExistingAuthority() {
+        assertThat(
+            asAdmin()
+                .delete(API + "/ROLE_NOTHING")
+                .statusCode()
+        ).isEqualTo(204);
+    }
+
+    @Test
+    public void authoritiesAskAnAuthentication() {
+        assertThat(given().get(API).statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    public void writesAskTheAdministrator() {
+        for (Response response : List.of(
+            asUser().contentType("application/json").body("{\"name\":\"ROLE_TEST_USER\"}").post(API),
+            asUser().delete(API + "/ROLE_USER")
+        )) {
+            // A problem, without challenge
+            assertThat(response.statusCode()).isEqualTo(403);
+            assertThat(problem(response).get("message")).isEqualTo("error.http.403");
+        }
+    }
+
+    @Test
+    public void readsAskTheAuthoritiesOfTheEntity() {
+<%_ for (const authority of readAuthorities) { _%>
+        assertThat(as("reader", "<%= authority %>").get(API).statusCode()).isEqualTo(200);
+<%_ } _%>
+        Response response = as("reader", "ROLE_WITHOUT_ACCESS").get(API);
+        assertThat(response.statusCode()).isEqualTo(403);
+        assertThat(problem(response).get("message")).isEqualTo("error.http.403");
     }
 }

@@ -18,6 +18,7 @@
 -%>
 package <%= packageName %>.web.rest;
 
+import <%= packageName %>.config.Constants;
 import <%= packageName %>.domain.User;
 import <%= packageName %>.repository.UserRepository;
 import <%= packageName %>.security.AuthoritiesConstants;
@@ -37,6 +38,7 @@ import <%= packageName %>.web.util.ResponseUtil;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Pattern;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.HttpHeaders;
@@ -140,7 +142,7 @@ public class UserResource {
     @Path("/{login}")
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response updateUser(@PathParam("login") String login, @Valid AdminUserDTO userDTO) {
+    public Response updateUser(@PathParam("login") @Pattern(regexp = Constants.LOGIN_REGEX) String login, @Valid AdminUserDTO userDTO) {
         LOG.debug("REST request to update User : {}", userDTO);
         UnreadableBodyException.required(userDTO);
         if (!login.equalsIgnoreCase(userDTO.getLogin())) {
@@ -155,7 +157,10 @@ public class UserResource {
             throw new LoginAlreadyUsedException();
         }
         Optional<AdminUserDTO> updatedUser = userService.updateUser(userDTO);
-        return ResponseUtil.wrapOrNotFound(updatedUser, HeaderUtil.createAlert(applicationName, "userManagement.updated", userDTO.getLogin()));
+        return ResponseUtil.wrapOrNotFound(
+            updatedUser,
+            HeaderUtil.createAlert(applicationName, "userManagement.updated", userDTO.getLogin())
+        );
     }
 
     /**
@@ -182,7 +187,7 @@ public class UserResource {
     @GET
     @Path("/{login}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response getUser(@PathParam("login") String login) {
+    public Response getUser(@PathParam("login") @Pattern(regexp = Constants.LOGIN_REGEX) String login) {
         LOG.debug("REST request to get User : {}", login);
         return ResponseUtil.wrapOrNotFound(userService.getUserWithAuthoritiesByLogin(login).map(AdminUserDTO::new));
     }
@@ -195,7 +200,7 @@ public class UserResource {
      */
     @DELETE
     @Path("/{login}")
-    public Response deleteUser(@PathParam("login") String login) {
+    public Response deleteUser(@PathParam("login") @Pattern(regexp = Constants.LOGIN_REGEX) String login) {
         LOG.debug("REST request to delete User: {}", login);
         userService.deleteUser(login);
         Response.ResponseBuilder response = Response.noContent();

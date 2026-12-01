@@ -1,0 +1,135 @@
+<%#
+ Copyright 2020-2026 the original author or authors from the JHipster project.
+
+ This file is part of the JHipster project, see https://www.jhipster.tech/
+ for more information.
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+-%>
+<%_
+const missingId = ({ Long: 'Long.MAX_VALUE', Integer: 'Integer.MAX_VALUE', UUID: 'UUID.randomUUID()' })[primaryKey.type] ?? '"missing-id"';
+const authorityList = authorities => authorities.map(name => `"${name}"`).join(', ');
+const writes = !readOnly;
+const updates = writes && updatableEntity;
+const readOnlyAuthorities = quarkusReadAuthorities.filter(name => !quarkusWriteAuthorities.includes(name));
+_%>
+package <%= entityAbsolutePackage %>.web.rest;
+
+import static <%= packageName %>.TestUtil.as;
+import static <%= packageName %>.TestUtil.problem;
+import static io.restassured.RestAssured.given;
+import static org.assertj.core.api.Assertions.assertThat;
+
+<%_ if (authenticationTypeOauth2) { _%>
+import <%= packageName %>.infrastructure.MockOidcServerTestResource;
+import io.quarkus.test.common.QuarkusTestResource;
+<%_ } _%>
+import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.response.Response;
+import io.restassured.specification.RequestSpecification;
+import java.util.List;
+import java.util.function.Function;
+<%_ if (primaryKey.type === 'UUID') { _%>
+import java.util.UUID;
+<%_ } _%>
+import org.junit.jupiter.api.Test;
+
+/**
+ * Tests of the authorities of the REST resource of the {@link <%= entityClass %>}: its writes ask <%= quarkusWriteAuthorities.length > 0 ? quarkusWriteAuthorities.join(' or ') : 'an authenticated user' %>, its reads <%= quarkusReadAuthorities.length > 0 ? quarkusReadAuthorities.join(' or ') : 'an authenticated user' %>.
+ */
+@QuarkusTest
+<%_ if (authenticationTypeOauth2) { _%>
+@QuarkusTestResource(MockOidcServerTestResource.class)
+<%_ } _%>
+public class <%= entityClass %>ResourceAuthorityTest {
+
+    private static final String ENTITY_API_URL = "/api/<%= entityApiUrl %>";
+
+    /** An authority the entity does not give access to. */
+    private static final String OTHER_AUTHORITY = "ROLE_WITHOUT_ACCESS";
+
+    /** The reads of the entity, of nothing that exists. */
+    private static List<Function<RequestSpecification, Response>> reads() {
+        return List.of(request -> request.get(ENTITY_API_URL), request -> request.get(ENTITY_API_URL + "/" + <%- missingId %>));
+    }
+
+    /** The writes of the entity, of nothing that exists: none of them changes a record. */
+    private static List<Function<RequestSpecification, Response>> writes() {
+<%_ if (writes) { _%>
+        return List.of(
+  <%_ if (updates) { _%>
+            request -> request.contentType("application/json").body("{}").put(ENTITY_API_URL + "/" + <%- missingId %>),
+            request -> request.contentType("application/merge-patch+json").body("{}").patch(ENTITY_API_URL + "/" + <%- missingId %>),
+  <%_ } _%>
+            request -> request.delete(ENTITY_API_URL + "/" + <%- missingId %>)
+        );
+<%_ } else { _%>
+        return List.of();
+<%_ } _%>
+    }
+
+    private static void assertRefused(List<Function<RequestSpecification, Response>> requests, String... authorities) {
+        for (Function<RequestSpecification, Response> request : requests) {
+            Response response = request.apply(as("authority-test", authorities));
+
+            assertThat(response.statusCode()).isEqualTo(403);
+            assertThat(problem(response).get("message")).isEqualTo("error.http.403");
+        }
+    }
+
+    private static void assertAllowed(List<Function<RequestSpecification, Response>> requests, String... authorities) {
+        for (Function<RequestSpecification, Response> request : requests) {
+            Response response = request.apply(as("authority-test", authorities));
+
+            assertThat(response.statusCode()).isNotIn(401, 403);
+        }
+    }
+
+    @Test
+    public void anonymousIsUnauthorized() {
+        Response response = given().get(ENTITY_API_URL);
+
+        assertThat(response.statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    public void userWithoutTheAuthoritiesIsForbidden() {
+<%_ if (quarkusReadAuthorities.length > 0) { _%>
+        assertRefused(reads(), OTHER_AUTHORITY);
+<%_ } _%>
+<%_ if (quarkusWriteAuthorities.length > 0) { _%>
+        assertRefused(writes(), OTHER_AUTHORITY);
+<%_ } _%>
+    }
+<%_ for (const authority of quarkusWriteAuthorities) { _%>
+
+    @Test
+    public void userWith<%= this._.upperFirst(this._.camelCase(authority)) %>ReadsAndWrites() {
+        assertAllowed(reads(), "<%= authority %>");
+        assertAllowed(writes(), "<%= authority %>");
+    }
+<%_ } _%>
+<%_ for (const authority of readOnlyAuthorities) { _%>
+
+    @Test
+    public void userWith<%= this._.upperFirst(this._.camelCase(authority)) %>OnlyReads() {
+        assertAllowed(reads(), "<%= authority %>");
+  <%_ if (quarkusWriteAuthorities.length > 0) { _%>
+        assertRefused(writes(), "<%= authority %>");
+  <%_ } else { _%>
+        // An entity with read authorities only leaves its writes to any authenticated user
+        assertAllowed(writes(), "<%= authority %>");
+  <%_ } _%>
+    }
+<%_ } _%>
+}
