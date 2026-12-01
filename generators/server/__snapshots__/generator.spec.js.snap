@@ -47,12 +47,6 @@ exports[`SubGenerator server of quarkus JHipster blueprint > run > should succee
   "mvnw.cmd": {
     "stateCleared": "modified",
   },
-  "npmw": {
-    "stateCleared": "modified",
-  },
-  "npmw.cmd": {
-    "stateCleared": "modified",
-  },
   "package.json": {
     "stateCleared": "modified",
   },

@@ -48,7 +48,7 @@ You can look for updated quarkus blueprint specific options by running
 jhipster app --blueprints quarkus --help
 ```
 
-And looking for `(blueprint option: quarkus)` like
+And looking for `(blueprint option: quarkus)` in the output.
 
 ## Pre-release
 

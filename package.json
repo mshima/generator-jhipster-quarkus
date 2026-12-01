@@ -43,24 +43,27 @@
         "update-snapshot": "vitest run --update",
         "vitest": "vitest"
     },
+    "allowScripts": {
+        "github:jhipster/generator-jhipster#4ec622a1d13175f4da733881764bc1a135791ecb": true
+    },
     "dependencies": {
         "chalk": "^5.3.0",
-        "generator-jhipster": "9.2.0"
+        "generator-jhipster": "github:jhipster/generator-jhipster#4ec622a1d13175f4da733881764bc1a135791ecb"
     },
     "devDependencies": {
         "ejs-lint": "2.0.1",
-        "eslint": "10.6.0",
+        "eslint": "10.15.0",
         "eslint-config-prettier": "10.1.8",
-        "eslint-plugin-prettier": "5.5.6",
-        "globals": "17.7.0",
+        "eslint-plugin-prettier": "5.5.7",
+        "globals": "17.14.0",
         "jiti": "2.7.0",
-        "prettier": "3.9.5",
-        "prettier-plugin-packagejson": "3.0.2",
-        "vitest": "4.1.10",
+        "prettier": "3.10.1",
+        "prettier-plugin-packagejson": "3.1.0",
+        "vitest": "5.1.2",
         "yeoman-test": ">=10"
     },
     "engines": {
-        "generator-jhipster": "9.2.0",
+        "generator-jhipster": "9.4.1-snapshot",
         "node": "^22.18.0 || >=24.11.0"
     },
     "cacheDirectories": [

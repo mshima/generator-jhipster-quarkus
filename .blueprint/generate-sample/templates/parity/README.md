@@ -9,7 +9,7 @@ generator of JHipster does not take:
 - `monolith-jwt-errors.jdl`: the error responses and the successful operations (two probes, one application);
 - `monolith-jwt-errors-mongodb.jdl`: the same with MongoDB;
 - `monolith-jwt-no-client-cors.jdl`: CORS and OPTIONS;
-- `microservice-oauth2.jdl`: the callers of a resource server;
+- `microservice-oauth2-parity.jdl`: the callers of a resource server (the case `microservice-oauth2`, renamed apart from the CI sample of that name);
 - `monolith-jwt-jdl-entities.jdl`: the entities of the `jdl-entities` of generator-jhipster and every field
   validation, the application JDL of the case followed by its `field-validations.jdl`, whole;
 - `monolith-jwt-jdl-entities-mongodb.jdl`: the same for MongoDB, the 15 entities of its case;

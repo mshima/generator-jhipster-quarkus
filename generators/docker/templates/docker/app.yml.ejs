@@ -26,7 +26,7 @@ services:
 <%_ if (databaseTypeSql) {
 const databaseName = prodDatabaseTypeMysql || prodDatabaseTypeMariadb ? baseName.toLowerCase() : baseName;
 _%>
-      - QUARKUS_DATASOURCE_JDBC_URL=<%- this.getJDBCUrl(prodDatabaseType, { hostname: prodDatabaseType, databaseName: databaseName }) %>
+      - QUARKUS_DATASOURCE_JDBC_URL=<%- prodJdbcUrl.replace("//localhost", `//${prodDatabaseType}`).replace("@localhost", `@${prodDatabaseType}`) %>
 <%_ } _%>
 <%_ if (databaseTypeMongodb) { _%>
       - QUARKUS_MONGODB_CONNECTION_STRING=mongodb://mongodb:27017/<%= baseName %>

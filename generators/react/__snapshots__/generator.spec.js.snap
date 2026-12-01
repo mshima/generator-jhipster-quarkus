@@ -29,6 +29,9 @@ exports[`SubGenerator react of quarkus JHipster blueprint > run > should succeed
   "README.md": {
     "stateCleared": "modified",
   },
+  "build-plugins/i18n.ts": {
+    "stateCleared": "modified",
+  },
   "eslint.config.ts": {
     "stateCleared": "modified",
   },
@@ -68,10 +71,16 @@ exports[`SubGenerator react of quarkus JHipster blueprint > run > should succeed
   "src/main/webapp/app/config/dayjs.ts": {
     "stateCleared": "modified",
   },
+  "src/main/webapp/app/config/error-middleware.spec.ts": {
+    "stateCleared": "modified",
+  },
   "src/main/webapp/app/config/error-middleware.ts": {
     "stateCleared": "modified",
   },
   "src/main/webapp/app/config/icon-loader.ts": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/config/loading-bar-middleware.spec.ts": {
     "stateCleared": "modified",
   },
   "src/main/webapp/app/config/loading-bar-middleware.ts": {
@@ -87,6 +96,9 @@ exports[`SubGenerator react of quarkus JHipster blueprint > run > should succeed
     "stateCleared": "modified",
   },
   "src/main/webapp/app/config/store.ts": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/config/translation.spec.ts": {
     "stateCleared": "modified",
   },
   "src/main/webapp/app/config/translation.ts": {
@@ -107,10 +119,49 @@ exports[`SubGenerator react of quarkus JHipster blueprint > run > should succeed
   "src/main/webapp/app/entities/admin/authority/authority.reducer.ts": {
     "stateCleared": "modified",
   },
+  "src/main/webapp/app/entities/admin/authority/authority.rest.model.spec.ts": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/entities/admin/authority/authority.rest.model.ts": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/entities/admin/authority/authority.spec.tsx": {
+    "stateCleared": "modified",
+  },
   "src/main/webapp/app/entities/admin/authority/authority.tsx": {
     "stateCleared": "modified",
   },
   "src/main/webapp/app/entities/admin/authority/index.tsx": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/entities/admin/user-management/index.tsx": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/entities/admin/user-management/user-management-delete-dialog.tsx": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/entities/admin/user-management/user-management-detail.tsx": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/entities/admin/user-management/user-management-reducer.spec.ts": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/entities/admin/user-management/user-management-update.tsx": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/entities/admin/user-management/user-management.reducer.ts": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/entities/admin/user-management/user-management.rest.model.spec.ts": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/entities/admin/user-management/user-management.rest.model.ts": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/entities/admin/user-management/user-management.spec.tsx": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/entities/admin/user-management/user-management.tsx": {
     "stateCleared": "modified",
   },
   "src/main/webapp/app/entities/menu.tsx": {
@@ -119,7 +170,16 @@ exports[`SubGenerator react of quarkus JHipster blueprint > run > should succeed
   "src/main/webapp/app/entities/reducers.ts": {
     "stateCleared": "modified",
   },
+  "src/main/webapp/app/entities/routes.spec.tsx": {
+    "stateCleared": "modified",
+  },
   "src/main/webapp/app/entities/routes.tsx": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/entities/user/user.rest.model.spec.ts": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/entities/user/user.rest.model.ts": {
     "stateCleared": "modified",
   },
   "src/main/webapp/app/index.tsx": {
@@ -141,6 +201,9 @@ exports[`SubGenerator react of quarkus JHipster blueprint > run > should succeed
     "stateCleared": "modified",
   },
   "src/main/webapp/app/modules/account/password-reset/init/password-reset-init.tsx": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/modules/account/password-reset/password-reset.reducer.spec.ts": {
     "stateCleared": "modified",
   },
   "src/main/webapp/app/modules/account/password-reset/password-reset.reducer.ts": {
@@ -173,10 +236,16 @@ exports[`SubGenerator react of quarkus JHipster blueprint > run > should succeed
   "src/main/webapp/app/modules/account/settings/settings.tsx": {
     "stateCleared": "modified",
   },
+  "src/main/webapp/app/modules/administration/admin-test-utils.ts": {
+    "stateCleared": "modified",
+  },
   "src/main/webapp/app/modules/administration/administration.reducer.spec.ts": {
     "stateCleared": "modified",
   },
   "src/main/webapp/app/modules/administration/administration.reducer.ts": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/modules/administration/configuration/configuration.spec.tsx": {
     "stateCleared": "modified",
   },
   "src/main/webapp/app/modules/administration/configuration/configuration.tsx": {
@@ -185,43 +254,46 @@ exports[`SubGenerator react of quarkus JHipster blueprint > run > should succeed
   "src/main/webapp/app/modules/administration/docs/docs.scss": {
     "stateCleared": "modified",
   },
+  "src/main/webapp/app/modules/administration/docs/docs.spec.tsx": {
+    "stateCleared": "modified",
+  },
   "src/main/webapp/app/modules/administration/docs/docs.tsx": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/modules/administration/health/health-modal.spec.tsx": {
     "stateCleared": "modified",
   },
   "src/main/webapp/app/modules/administration/health/health-modal.tsx": {
     "state": "deleted",
   },
+  "src/main/webapp/app/modules/administration/health/health.spec.tsx": {
+    "stateCleared": "modified",
+  },
   "src/main/webapp/app/modules/administration/health/health.tsx": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/modules/administration/index.spec.tsx": {
     "stateCleared": "modified",
   },
   "src/main/webapp/app/modules/administration/index.tsx": {
     "stateCleared": "modified",
   },
+  "src/main/webapp/app/modules/administration/logs/logs.spec.tsx": {
+    "stateCleared": "modified",
+  },
   "src/main/webapp/app/modules/administration/logs/logs.tsx": {
     "stateCleared": "modified",
   },
+  "src/main/webapp/app/modules/administration/metrics/metrics-details-modal.spec.tsx": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/modules/administration/metrics/metrics-details-modal.tsx": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/modules/administration/metrics/metrics.spec.tsx": {
+    "stateCleared": "modified",
+  },
   "src/main/webapp/app/modules/administration/metrics/metrics.tsx": {
-    "stateCleared": "modified",
-  },
-  "src/main/webapp/app/modules/administration/user-management/index.tsx": {
-    "stateCleared": "modified",
-  },
-  "src/main/webapp/app/modules/administration/user-management/user-management-delete-dialog.tsx": {
-    "stateCleared": "modified",
-  },
-  "src/main/webapp/app/modules/administration/user-management/user-management-detail.tsx": {
-    "stateCleared": "modified",
-  },
-  "src/main/webapp/app/modules/administration/user-management/user-management-update.tsx": {
-    "stateCleared": "modified",
-  },
-  "src/main/webapp/app/modules/administration/user-management/user-management.reducer.spec.ts": {
-    "stateCleared": "modified",
-  },
-  "src/main/webapp/app/modules/administration/user-management/user-management.reducer.ts": {
-    "stateCleared": "modified",
-  },
-  "src/main/webapp/app/modules/administration/user-management/user-management.tsx": {
     "stateCleared": "modified",
   },
   "src/main/webapp/app/modules/home/home.scss": {
@@ -230,7 +302,7 @@ exports[`SubGenerator react of quarkus JHipster blueprint > run > should succeed
   "src/main/webapp/app/modules/home/home.tsx": {
     "stateCleared": "modified",
   },
-  "src/main/webapp/app/modules/login/login-modal.tsx": {
+  "src/main/webapp/app/modules/login/login.spec.tsx": {
     "stateCleared": "modified",
   },
   "src/main/webapp/app/modules/login/login.tsx": {
@@ -245,7 +317,16 @@ exports[`SubGenerator react of quarkus JHipster blueprint > run > should succeed
   "src/main/webapp/app/setup-tests.ts": {
     "stateCleared": "modified",
   },
+  "src/main/webapp/app/shared/DurationFormat.spec.tsx": {
+    "stateCleared": "modified",
+  },
   "src/main/webapp/app/shared/DurationFormat.tsx": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/shared/auth/authentication-token.spec.ts": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/shared/auth/authentication-token.ts": {
     "stateCleared": "modified",
   },
   "src/main/webapp/app/shared/auth/private-route.spec.tsx": {
@@ -269,7 +350,22 @@ exports[`SubGenerator react of quarkus JHipster blueprint > run > should succeed
   "src/main/webapp/app/shared/error/page-not-found.tsx": {
     "stateCleared": "modified",
   },
+  "src/main/webapp/app/shared/jhipster/admin.samples.ts": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/shared/jhipster/configuration.model.ts": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/shared/jhipster/configuration.spec.ts": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/shared/jhipster/configuration.ts": {
+    "stateCleared": "modified",
+  },
   "src/main/webapp/app/shared/jhipster/constants.ts": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/shared/jhipster/data-utils.spec.ts": {
     "stateCleared": "modified",
   },
   "src/main/webapp/app/shared/jhipster/data-utils.ts": {
@@ -278,16 +374,61 @@ exports[`SubGenerator react of quarkus JHipster blueprint > run > should succeed
   "src/main/webapp/app/shared/jhipster/error.constants.ts": {
     "stateCleared": "modified",
   },
+  "src/main/webapp/app/shared/jhipster/headers.spec.ts": {
+    "stateCleared": "modified",
+  },
   "src/main/webapp/app/shared/jhipster/headers.ts": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/shared/jhipster/health.model.ts": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/shared/jhipster/health.spec.ts": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/shared/jhipster/health.ts": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/shared/jhipster/label.ts": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/shared/jhipster/link-header.spec.ts": {
     "stateCleared": "modified",
   },
   "src/main/webapp/app/shared/jhipster/link-header.ts": {
     "stateCleared": "modified",
   },
+  "src/main/webapp/app/shared/jhipster/logs.model.ts": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/shared/jhipster/logs.spec.ts": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/shared/jhipster/logs.ts": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/shared/jhipster/metrics.model.ts": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/shared/jhipster/metrics.spec.ts": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/shared/jhipster/metrics.ts": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/shared/jhipster/pagination.spec.ts": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/shared/jhipster/pagination.ts": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/shared/jhipster/problem-details.spec.ts": {
+    "stateCleared": "modified",
+  },
   "src/main/webapp/app/shared/jhipster/problem-details.ts": {
     "stateCleared": "modified",
   },
-  "src/main/webapp/app/shared/layout/footer/footer.scss": {
+  "src/main/webapp/app/shared/jhipster/rest.model.ts": {
     "stateCleared": "modified",
   },
   "src/main/webapp/app/shared/layout/footer/footer.tsx": {
@@ -329,6 +470,12 @@ exports[`SubGenerator react of quarkus JHipster blueprint > run > should succeed
   "src/main/webapp/app/shared/layout/menus/menu-item.tsx": {
     "stateCleared": "modified",
   },
+  "src/main/webapp/app/shared/layout/page-title.spec.tsx": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/shared/layout/page-title.tsx": {
+    "stateCleared": "modified",
+  },
   "src/main/webapp/app/shared/layout/password/password-strength-bar.scss": {
     "stateCleared": "modified",
   },
@@ -336,6 +483,9 @@ exports[`SubGenerator react of quarkus JHipster blueprint > run > should succeed
     "stateCleared": "modified",
   },
   "src/main/webapp/app/shared/model/admin/authority.model.ts": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/shared/model/admin/user-management.model.ts": {
     "stateCleared": "modified",
   },
   "src/main/webapp/app/shared/model/user.model.ts": {
@@ -365,7 +515,16 @@ exports[`SubGenerator react of quarkus JHipster blueprint > run > should succeed
   "src/main/webapp/app/shared/reducers/locale.ts": {
     "stateCleared": "modified",
   },
+  "src/main/webapp/app/shared/reducers/reducer.utils.spec.ts": {
+    "stateCleared": "modified",
+  },
   "src/main/webapp/app/shared/reducers/reducer.utils.ts": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/shared/reducers/user-management.spec.ts": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/shared/reducers/user-management.ts": {
     "stateCleared": "modified",
   },
   "src/main/webapp/app/shared/util/date-utils.ts": {
@@ -377,7 +536,13 @@ exports[`SubGenerator react of quarkus JHipster blueprint > run > should succeed
   "src/main/webapp/app/shared/util/entity-utils.ts": {
     "stateCleared": "modified",
   },
+  "src/main/webapp/app/shared/util/label-utils.ts": {
+    "stateCleared": "modified",
+  },
   "src/main/webapp/app/shared/util/pagination.constants.ts": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/shared/util/test-utils.tsx": {
     "stateCleared": "modified",
   },
   "src/main/webapp/app/typings.d.ts": {
@@ -447,6 +612,9 @@ exports[`SubGenerator react of quarkus JHipster blueprint > run > should succeed
     "stateCleared": "modified",
   },
   "src/main/webapp/content/images/logo-jhipster.png": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/content/js/loading-error.js": {
     "stateCleared": "modified",
   },
   "src/main/webapp/favicon.ico": {
@@ -525,27 +693,6 @@ exports[`SubGenerator react of quarkus JHipster blueprint > run > should succeed
     "stateCleared": "modified",
   },
   "vitest.config.ts": {
-    "stateCleared": "modified",
-  },
-  "webpack/environment.js": {
-    "stateCleared": "modified",
-  },
-  "webpack/logo-jhipster.png": {
-    "stateCleared": "modified",
-  },
-  "webpack/package.json": {
-    "stateCleared": "modified",
-  },
-  "webpack/utils.js": {
-    "stateCleared": "modified",
-  },
-  "webpack/webpack.common.js": {
-    "stateCleared": "modified",
-  },
-  "webpack/webpack.dev.js": {
-    "stateCleared": "modified",
-  },
-  "webpack/webpack.prod.js": {
     "stateCleared": "modified",
   },
 }

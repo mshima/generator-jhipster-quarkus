@@ -1,5 +1,5 @@
 {
-    "microservice-oauth2": { "disabled": true },
+    "microservice-oauth2-parity": { "disabled": true },
     "monolith-jwt-errors": { "disabled": true },
     "monolith-jwt-errors-mongodb": { "disabled": true },
     "monolith-jwt-jdl-entities": { "disabled": true },

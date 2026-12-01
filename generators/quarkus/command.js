@@ -4,13 +4,14 @@ import { command as commonCommand } from 'generator-jhipster/generators/common';
 import { command as springBootCommand } from 'generator-jhipster/generators/spring-boot';
 
 const { applicationType } = commonCommand.configs;
-const { defaultPackaging } = springBootCommand.configs;
+const { defaultPackaging, jwtSecretKey } = springBootCommand.configs;
 
 export default asCommand({
     configs: {
         applicationType,
         defaultPackaging,
         serverPort: {
+            ...springBootCommand.configs.serverPort,
             prompt: gen => ({
                 when: answers =>
                     ['gateway', 'microservice'].includes(answers.applicationType ?? gen.jhipsterConfigWithDefaults.applicationType),
@@ -23,19 +24,9 @@ export default asCommand({
             }),
             scope: 'storage',
         },
-        packageName: {
-            prompt: {
-                type: 'input',
-                validate: input =>
-                    /^([a-z_]{1}[a-z0-9_]*(\.[a-z_]{1}[a-z0-9_]*)*)$/.test(input)
-                        ? true
-                        : 'The package name you have provided is not a valid Java package name.',
-                message: 'What is your default Java package name?',
-                default: 'com.mycompany.myapp',
-            },
-            scope: 'storage',
-        },
+        jwtSecretKey,
         authenticationType: {
+            ...springBootCommand.configs.authenticationType,
             description: 'Provide authentication type for the application when skipping server side generation',
             cli: {
                 name: 'auth',
@@ -51,23 +42,8 @@ export default asCommand({
             ],
             scope: 'storage',
         },
-        buildTool: {
-            description: 'Provide build tool for the application when skipping server side generation',
-            cli: {
-                name: 'build',
-                type: String,
-            },
-            prompt: {
-                type: 'list',
-                message: 'Would you like to use Maven or Gradle for building the backend?',
-            },
-            choices: [
-                { value: 'maven', name: 'Maven' },
-                { value: 'gradle', name: 'Gradle' },
-            ],
-            scope: 'storage',
-        },
         databaseType: {
+            ...springBootCommand.configs.databaseType,
             prompt: {
                 type: 'list',
                 message: `Which ${chalk.yellow('*type*')} of database would you like to use?`,
@@ -76,10 +52,12 @@ export default asCommand({
             choices: [
                 { value: 'sql', name: 'SQL (SQL databases)' },
                 { value: 'mongodb', name: 'MongoDB' },
+                { value: 'no', name: 'No database' },
             ],
             scope: 'storage',
         },
         prodDatabaseType: {
+            ...springBootCommand.configs.prodDatabaseType,
             prompt: gen => ({
                 when: answers => (answers.databaseType ?? gen.jhipsterConfigWithDefaults.databaseType) === 'sql',
                 type: 'list',
@@ -95,6 +73,7 @@ export default asCommand({
             scope: 'storage',
         },
         devDatabaseType: {
+            ...springBootCommand.configs.devDatabaseType,
             cli: {
                 type: String,
             },
@@ -115,6 +94,7 @@ export default asCommand({
             scope: 'storage',
         },
         cacheProvider: {
+            ...springBootCommand.configs.cacheProvider,
             description: 'Cache provider',
             cli: {
                 type: String,
@@ -131,6 +111,7 @@ export default asCommand({
             scope: 'storage',
         },
         enableHibernateCache: {
+            ...springBootCommand.configs.enableHibernateCache,
             description: 'Enable hibernate cache',
             cli: {
                 type: Boolean,
@@ -146,5 +127,9 @@ export default asCommand({
             scope: 'storage',
         },
     },
-    import: ['java', 'liquibase', 'jhipster:spring-boot:data-relational'],
+    // The entity options of the JDL (service, search, filter) a Quarkus application takes.
+    entity: springBootCommand.entity,
+    // The commands whose options the generator loads, the ones of the generators it depends on: without them the JDL
+    // does not know their options (buildTool, packageName, filter).
+    import: ['java', 'liquibase', 'docker', 'jhipster:spring-boot:data-relational'],
 });
