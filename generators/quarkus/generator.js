@@ -4,7 +4,6 @@ import chalk from 'chalk';
 import BaseApplicationGenerator from 'generator-jhipster/generators/base-application';
 import { createNeedleCallback } from 'generator-jhipster/generators/base-core/support';
 import { javaTestPackageTemplatesBlock } from 'generator-jhipster/generators/java/support';
-import { getPomVersionProperties } from 'generator-jhipster/generators/java-simple-application/generators/maven/support';
 
 import { CACHE_EXPIRE_AFTER_WRITE, CACHE_MAXIMUM_SIZE, DEFAULT_DATA_ACCESS } from '../constants.js';
 
@@ -37,6 +36,12 @@ export default class extends BaseApplicationGenerator {
     get [BaseApplicationGenerator.COMPOSING]() {
         return this.asComposingTaskGroup({
             async composingTemplateTask() {
+                const { clientFramework, skipClient } = this.jhipsterConfigWithDefaults;
+                await this.composeWithJHipster('jhipster-quarkus:quarkus:base-dependencies');
+                await this.composeWithJHipster('jhipster:java-simple-application:code-quality');
+                if (!skipClient && clientFramework !== 'no') {
+                    await this.composeWithJHipster('jhipster:java:node');
+                }
                 await this.composeWithJHipster('docker');
                 await this.composeWithJHipster('jhipster:java:i18n');
                 (await this.dependsOnJHipster('jhipster:java:domain')).generateEntities = false;
@@ -53,30 +58,8 @@ export default class extends BaseApplicationGenerator {
         });
     }
 
-    get [BaseApplicationGenerator.LOADING]() {
-        return this.asLoadingTaskGroup({
-            async loadDependencyVersions({ application }) {
-                this.loadJavaDependenciesFromGradleCatalog(application.javaDependencies);
-                application.quarkusVersion = application.javaDependencies['quarkus-bom'];
-            },
-        });
-    }
-
     get [BaseApplicationGenerator.PREPARING]() {
         return this.asPreparingTaskGroup({
-            async loadMavenDependencyVersions({ application }) {
-                if (application.buildToolMaven) {
-                    const pomFile = this.readTemplate('../../quarkus/resources/pom.xml')?.toString();
-                    const applicationJavaDependencies = this.prepareDependencies(
-                        {
-                            ...getPomVersionProperties(pomFile),
-                        },
-                        'java',
-                    );
-
-                    Object.assign(application.javaDependencies, applicationJavaDependencies);
-                }
-            },
             async preparingTemplateTask({ source, application }) {
                 source.addEntryToCache = ({ entry }) => {
                     this.editFile(

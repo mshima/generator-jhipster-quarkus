@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`SubGenerator maven of quarkus JHipster blueprint > run > should succeed 1`] = `
+exports[`SubGenerator quarkus:base-dependencies of quarkus JHipster blueprint > run > should succeed 1`] = `
 {
   ".mvn/jvm.config": {
     "stateCleared": "modified",
@@ -18,6 +18,9 @@ exports[`SubGenerator maven of quarkus JHipster blueprint > run > should succeed
     "stateCleared": "modified",
   },
   "mvnw.cmd": {
+    "stateCleared": "modified",
+  },
+  "pom.xml": {
     "stateCleared": "modified",
   },
 }

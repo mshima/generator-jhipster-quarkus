@@ -26,18 +26,14 @@ import {
 export const serverFiles = {
     serverBuild: [
         {
-            templates: ['README.md.jhi.quarkus', 'checkstyle.xml'],
-        },
-        {
-            condition: generator => generator.buildToolMaven,
-            templates: ['pom.xml'],
+            templates: ['README.md.jhi.quarkus'],
         },
         {
             condition: generator => generator.buildToolGradle,
             templates: [
                 'settings.gradle',
                 'gradle.properties',
-                'gradle/sonar.gradle',
+                'gradle/quarkus.gradle',
                 'gradle/docker.gradle',
                 'gradle/profile_dev.gradle',
                 'gradle/profile_prod.gradle',

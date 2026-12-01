@@ -16,73 +16,17 @@
  See the License for the specific language governing permissions and
  limitations under the License.
 -%>
-plugins {
-    id 'java'
-    id 'io.quarkus'
-    id "idea"
-    id "eclipse"
-    id "jacoco"
-    id "com.gorylenko.gradle-git-properties"
-    <%_ if (enableSwaggerCodegen) { _%>
-    id "org.openapi.generator"
-    <%_ } _%>
-    <%_ if (!skipClient) { _%>
-    id "com.github.node-gradle.node"
-    <%_ } _%>
-    id "io.spring.nohttp"
-    <%_ if (databaseType === 'sql') { _%>
-    id "org.liquibase.gradle"
-    <%_ } _%>
-    id "org.sonarqube"
-    id "com.github.andygoossens.gradle-modernizer-plugin"
-    // jhipster-needle-gradle-plugins - JHipster will add additional gradle plugins here
-}
-
-group = "<%= packageName %>"
-version = "0.0.1-SNAPSHOT"
-
-description = ""
-java {
-    sourceCompatibility = JavaVersion.VERSION_21
-    targetCompatibility = JavaVersion.VERSION_21
-}
-
-assert System.properties["java.specification.version"] == "17" || "18" || "19" || "20" || "21"
-
-apply from: "gradle/docker.gradle"
-apply from: "gradle/sonar.gradle"
-<%_ if (enableSwaggerCodegen) { _%>
-apply from: "gradle/swagger.gradle"
-<%_ } _%>
-// jhipster-needle-gradle-apply-from - JHipster will add additional gradle scripts to be applied here
-
+// The build of Quarkus: its tests, its default task and the profiles of the application
 if (project.hasProperty("prod") || project.hasProperty("gae")) {
     apply from: "gradle/profile_prod.gradle"
 } else {
     apply from: "gradle/profile_dev.gradle"
 }
 
-idea {
-    module {
-        excludeDirs += files("node_modules")
-    }
-}
-
-eclipse {
-    sourceSets {
-        main {
-            java {
-                srcDirs += ["build/generated/sources/annotationProcessor/java/main"]
-            }
-        }
-    }
-}
-
 defaultTasks "quarkusDev"
 
 modernizer {
     failOnViolations = false
-    includeTestClasses = true
 }
 
 test.onlyIf { !project.hasProperty('skipTests') }
@@ -130,7 +74,7 @@ task integrationTestReport(type: TestReport) {
     testResults.from(integrationTest)
 }
 
-<%_ if (databaseType === 'sql') { _%>
+<%_ if (databaseTypeSql) { _%>
 if (!project.hasProperty("runList")) {
     project.ext.runList = "main"
 }
@@ -177,145 +121,8 @@ gitProperties {
     keys = ["git.branch", "git.commit.id.abbrev", "git.commit.id.describe"]
 }
 
-checkstyle {
-    toolVersion "${checkstyle_version}"
-    configFile file("checkstyle.xml")
-    checkstyleTest.enabled = false
-}
-
-nohttp {
-    source.include "build.gradle", "README.md"
-}
-
-repositories {
-    mavenCentral()
-    // jhipster-needle-gradle-repositories - JHipster will add additional repositories
-}
-
-dependencies {
-    implementation 'io.quarkus:quarkus-container-image-jib'
-    implementation "io.quarkus:quarkus-undertow"
-    implementation "io.quarkus:quarkus-resteasy"
-    implementation "io.quarkus:quarkus-resteasy-jsonb"
-    implementation "io.quarkus:quarkus-mailer"
-    implementation "io.quarkus:quarkus-hibernate-validator"
-<%_ if (databaseType === 'sql') { _%>
-    implementation "io.quarkus:quarkus-hibernate-orm-panache"
-<%_ if (devDatabaseType === 'mariadb' || prodDatabaseType === 'mariadb') { _%>
-    implementation "io.quarkus:quarkus-jdbc-mariadb"
-    liquibaseRuntime "io.quarkus:quarkus-jdbc-mariadb"
-<%_ } _%>
-<%_ if (devDatabaseType === 'mssql' || prodDatabaseType === 'mssql') { _%>
-    implementation "io.quarkus:quarkus-jdbc-mssql"
-    liquibaseRuntime "io.quarkus:quarkus-jdbc-mssql"
-<%_ } _%>
-<%_ if (devDatabaseType === 'mysql' || prodDatabaseType === 'mysql') { _%>
-    implementation "io.quarkus:quarkus-jdbc-mysql"
-    liquibaseRuntime "io.quarkus:quarkus-jdbc-mysql"
-<%_ } _%>
-<%_ if (devDatabaseType === 'postgresql' || prodDatabaseType === 'postgresql') { _%>
-    implementation "io.quarkus:quarkus-jdbc-postgresql"
-    liquibaseRuntime "io.quarkus:quarkus-jdbc-postgresql"
-<%_ } _%>
-<%_ } _%>
-<%_ if (databaseType === 'mongodb') { _%>
-    implementation "io.quarkus:quarkus-mongodb-panache"
-    implementation "io.mongock:mongock-standalone"
-    implementation "io.mongock:mongodb-sync-v4-driver"
-    implementation "org.apache.commons:commons-lang3"
-    implementation "org.apache.commons:commons-vfs2:${commons_vfs2_version}"
-    implementation "org.jboss:jboss-vfs:${jboss_vfs_version}"
-    compileOnly "org.graalvm.nativeimage:svm:${graal_version}"
-<%_ } _%>
-<%_ if (!skipUserManagement && databaseType !== 'mongodb') { _%>
-    implementation "org.apache.commons:commons-lang3"
-<%_ } _%>
-<%_ if (databaseType === 'sql') { _%>
-<%_ if (devDatabaseType !== prodDatabaseType) { _%>
-    testImplementation "io.quarkus:quarkus-jdbc-h2"
-<%_ } _%>
-    implementation "io.quarkus:quarkus-liquibase"
-<%_ } _%>
-    implementation "io.quarkus:quarkus-elytron-security"
-<%_ if (authenticationType === 'jwt') { _%>
-<%_ if (databaseType !== 'mongodb') { _%>
-    implementation "io.quarkus:quarkus-elytron-security-jdbc"
-<%_ } _%>
-    implementation "io.quarkus:quarkus-smallrye-jwt"
-<%_ } _%>
-<%_ if (authenticationType === 'oauth2') { _%>
-    implementation "io.quarkus:quarkus-oidc"
-<%_ } _%>
-    implementation 'io.quarkus:quarkus-arc'
-    implementation "io.quarkus:quarkus-smallrye-openapi"
-<%_ if (cacheProvider === 'caffeine') { _%>
-    implementation 'io.quarkus:quarkus-cache'
-<%_ } _%>
-<%_ if (cacheProvider === 'redis') { _%>
-    implementation 'io.quarkus:quarkus-redis-client'
-    implementation "org.apache.camel.quarkus:camel-quarkus-jackson:${camel_quarkus_jackson_version}"
-<%_ } _%>
-    implementation "io.quarkus:quarkus-smallrye-health"
-    implementation "io.quarkus:quarkus-micrometer"
-    implementation "io.quarkus:quarkus-micrometer-registry-prometheus"
-    implementation "org.mapstruct:mapstruct:${mapstruct_version}"
-    implementation "io.quarkiverse.resteasy-problem:quarkus-resteasy-problem:${resteasy_problem_version}"
-    implementation enforcedPlatform("${quarkusPlatformGroupId}:${quarkusPlatformArtifactId}:${quarkusPlatformVersion}")
-<%_ if (databaseType === 'mongodb') { _%>
-    implementation enforcedPlatform("io.mongock:mongock-bom:${mongockBom_version}")
-<%_ } _%>
-
-    annotationProcessor "org.mapstruct:mapstruct-processor:${mapstruct_version}"
-
-    testImplementation "io.quarkus:quarkus-junit"
-    testImplementation "io.quarkus:quarkus-junit-mockito"
-    testImplementation "io.rest-assured:rest-assured"
-    testImplementation "org.assertj:assertj-core:${assertj_version}"
-    testImplementation "com.tngtech.archunit:archunit-junit5:${archunit_version}"
-    testRuntimeOnly "com.tngtech.archunit:archunit-junit5-engine:${archunit_version}"
-<%_ if (authenticationType === 'oauth2') { _%>
-    testImplementation "com.github.tomakehurst:wiremock-jre8:${wiremock_version}"
-    testImplementation "com.github.dasniko:testcontainers-keycloak:${testcontainers_keycloak_version}"
-<%_ } else { _%>
-    testImplementation "org.testcontainers:testcontainers"
-<%_ } _%>
-
-    // jhipster-needle-gradle-dependency - JHipster will add additional dependencies here
-}
-
 task cleanResources(type: Delete) {
     delete "build/resources"
 }
 
-wrapper {
-    gradleVersion = "<%= gradleVersion %>"
-}
-
-<%_ if (!skipClient) { _%>
-
-if (project.hasProperty("nodeInstall")) {
-    node {
-        version = "${node_version}"
-        npmVersion = "${npm_version}"
-        download = true
-    }
-    // Copy local node and npm to a fixed location for npmw
-    def deleteOldNpm = tasks.register("deleteOldNpm", Delete) {
-        delete '<%= temporaryDir %>node/lib/node_modules/npm'
-    }
-    def fixedNode = tasks.register("fixedNode", Copy) {
-        from nodeSetup
-        into '<%= temporaryDir %>node'
-        finalizedBy deleteOldNpm
-    }
-    tasks.named("nodeSetup").configure { finalizedBy fixedNode }
-
-    def fixedNpm = tasks.register("fixedNpm", Copy) {
-        from npmSetup
-        into '<%= temporaryDir %>node'
-    }
-    tasks.named("npmSetup").configure { finalizedBy fixedNpm }
-}
-
-<%_ } _%>
 compileJava.dependsOn processResources

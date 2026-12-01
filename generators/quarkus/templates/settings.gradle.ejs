@@ -16,39 +16,25 @@
  See the License for the specific language governing permissions and
  limitations under the License.
 -%>
-
 pluginManagement {
-     repositories {
-          mavenCentral()
-          gradlePluginPortal()
-     }
-     plugins {
-          id 'com.gorylenko.gradle-git-properties' version "${git_properties_plugin_version}"
-          <%_ if (enableSwaggerCodegen) { _%>
-          id "org.openapi.generator" version "${openapi_plugin_version}"
-          <%_ } _%>
-          <%_ if (!skipClient) { _%>
-          id 'com.github.node-gradle.node' version "${gradle_node_plugin_version}"
-          <%_ } _%>
-          <%_ if (databaseType === 'sql') { _%>
-          id 'org.liquibase.gradle' version "${liquibase_plugin_version}"
-          <%_ } _%>
-          id 'org.sonarqube' version "${sonarqube_plugin_version}"
-          id "io.spring.nohttp" version "${no_http_checkstyle_version}"
-          id 'com.github.andygoossens.gradle-modernizer-plugin' version "${modernizer_plugin_version}"
-          id 'io.quarkus' version "${quarkusPluginVersion}"
-     }
-
-    <%_ if (databaseType === 'sql') { _%>
+    repositories {
+        mavenCentral()
+        gradlePluginPortal()
+        // jhipster-needle-gradle-plugin-management-repositories - JHipster will add additional entries here
+    }
+    plugins {
+        // jhipster-needle-gradle-plugin-management-plugins - JHipster will add additional entries here
+    }
+<%_ if (databaseTypeSql) { _%>
     buildscript {
         repositories {
             mavenCentral()
         }
         dependencies {
-            classpath group: 'org.liquibase', name: 'liquibase-core', version: "${liquibase_core_version}"
+            classpath group: 'org.liquibase', name: 'liquibase-core', version: "<%= javaDependencies['liquibase_core'] %>"
         }
     }
-    <%_ } _%>
+<%_ } _%>
 }
 
 rootProject.name = "<%= dasherizedBaseName %>"

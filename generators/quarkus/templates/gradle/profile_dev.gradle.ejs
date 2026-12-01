@@ -17,10 +17,7 @@
  limitations under the License.
 -%>
 dependencies {
-    <%# This dependency is in the dev profile (and not in regular dependencies) because native builds fail if H2 is a dependency. %>
-    <%_ if (devDatabaseType === 'h2Disk' || devDatabaseType === 'h2Memory') { _%>
-    implementation "io.quarkus:quarkus-jdbc-h2"
-    <%_ } _%>
+    // jhipster-needle-gradle-dependency - JHipster will add additional dependencies here
 }
 
 def profiles = "dev"
@@ -32,10 +29,6 @@ if (project.hasProperty("tls")) {
 }
 
 <%_ if (!skipClient) { _%>
-task webapp_test(type: NpmTask, dependsOn: "npmInstall") {
-    args = ["run", "webapp:test"]
-}
-
 task webapp(type: NpmTask) {
     inputs.property('appVersion', project.version)
     inputs.files("package-lock.json")

@@ -26,12 +26,6 @@
                 "sbs": true,
                 "written": true
             },
-            "java-simple-application:gradle": {
-                "command": false,
-                "priorities": ["writing"],
-                "sbs": true,
-                "written": true
-            },
             "quarkus": {
                 "command": false,
                 "priorities": [
@@ -45,6 +39,12 @@
                     "postWritingEntities",
                     "end"
                 ],
+                "sbs": null,
+                "written": true
+            },
+            "quarkus:base-dependencies": {
+                "command": false,
+                "priorities": ["preparing", "postPreparing", "postWriting"],
                 "sbs": null,
                 "written": true
             },
@@ -104,7 +104,7 @@
         "prettierTabWidth": 4,
         "sampleWritten": true,
         "skipCommitHook": true,
-        "subGenerators": ["angular", "quarkus:bootstrap", "cypress", "docker", "react", "server"]
+        "subGenerators": ["angular", "quarkus:base-dependencies", "quarkus:bootstrap", "cypress", "docker", "react", "server"]
     },
     "generator-jhipster-blueprint": {
         "promptValues": {
