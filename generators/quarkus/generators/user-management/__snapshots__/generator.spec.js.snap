@@ -11,16 +11,19 @@ exports[`SubGenerator quarkus:user-management of quarkus JHipster blueprint > ru
   "src/main/java/com/mycompany/myapp/domain/User.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/repository/AuthorityRepository.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/repository/UserRepository.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/security/BCryptPasswordHasher.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/security/RandomUtil.java": {
     "stateCleared": "modified",
   },
-  "src/main/java/com/mycompany/myapp/security/UserNotActivatedException.java": {
-    "stateCleared": "modified",
-  },
-  "src/main/java/com/mycompany/myapp/security/UsernameNotFoundException.java": {
+  "src/main/java/com/mycompany/myapp/security/SecurityUtils.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/service/AuthenticationService.java": {
@@ -41,6 +44,9 @@ exports[`SubGenerator quarkus:user-management of quarkus JHipster blueprint > ru
   "src/main/java/com/mycompany/myapp/service/UsernameAlreadyUsedException.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/service/dto/AdminUserDTO.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/service/dto/PasswordChangeDTO.java": {
     "stateCleared": "modified",
   },
@@ -56,13 +62,16 @@ exports[`SubGenerator quarkus:user-management of quarkus JHipster blueprint > ru
   "src/main/java/com/mycompany/myapp/web/rest/AuthorityResource.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/web/rest/PublicUserResource.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/web/rest/UserResource.java": {
     "stateCleared": "modified",
   },
-  "src/main/java/com/mycompany/myapp/web/rest/errors/EmailAlreadyUsedException.java": {
+  "src/main/java/com/mycompany/myapp/web/rest/errors/AccountResourceException.java": {
     "stateCleared": "modified",
   },
-  "src/main/java/com/mycompany/myapp/web/rest/errors/EmailNotFoundException.java": {
+  "src/main/java/com/mycompany/myapp/web/rest/errors/EmailAlreadyUsedException.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/web/rest/errors/InvalidPasswordWebException.java": {

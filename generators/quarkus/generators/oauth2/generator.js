@@ -28,6 +28,25 @@ export default class extends BaseApplicationGenerator {
         await this.dependsOnJHipster('jhipster-quarkus:quarkus:bootstrap');
     }
 
+    get [BaseApplicationGenerator.CONFIGURING_EACH_ENTITY]() {
+        return this.asConfiguringEachEntityTaskGroup({
+            refuseRelationshipWithUser({ entityName, entityConfig }) {
+                // The users are the ones of the provider: the application keeps no copy of them to relate an entity to
+                const relationship = (entityConfig.relationships ?? []).find(
+                    relationship => relationship.otherEntityName?.toLowerCase() === 'user',
+                );
+                if (relationship) {
+                    throw new Error(
+                        `The relationship ${relationship.relationshipName ?? relationship.otherEntityName} of the entity ${entityName} ` +
+                            'is with User, which an application with OAuth 2.0 does not support, by design: its users are the ones ' +
+                            'of the provider, and the application keeps no copy of them. Relate the entity to the login of a user ' +
+                            '(a String field) instead.',
+                    );
+                }
+            },
+        });
+    }
+
     get [BaseApplicationGenerator.WRITING]() {
         return this.asWritingTaskGroup({
             async writeFiles({ application }) {
@@ -41,6 +60,10 @@ export default class extends BaseApplicationGenerator {
                                 'web/rest/LogoutResource.java',
                                 'web/rest/UserOauth2Controller.java',
                             ],
+                        }),
+                        javaMainPackageTemplatesBlock({
+                            condition: ctx => ctx.authenticationTypeOauth2,
+                            templates: ['security/oauth2/ClaimsSecurityIdentityAugmentor.java'],
                         }),
                         javaTestPackageTemplatesBlock({
                             condition: ctx => ctx.authenticationTypeOauth2,

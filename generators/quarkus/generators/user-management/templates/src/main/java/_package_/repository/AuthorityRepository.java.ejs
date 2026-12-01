@@ -16,13 +16,23 @@
  See the License for the specific language governing permissions and
  limitations under the License.
 -%>
-package <%=packageName%>.security;
+package <%= packageName %>.repository;
 
-import jakarta.ws.rs.NotAuthorizedException;
+import <%= packageName %>.domain.Authority;
+<%_ if (databaseTypeSql) { _%>
+import io.quarkus.hibernate.orm.panache.PanacheRepositoryBase;
+<%_ } else { _%>
+import io.quarkus.mongodb.panache.PanacheMongoRepositoryBase;
+<%_ } _%>
+import jakarta.enterprise.context.ApplicationScoped;
 
-public class UserNotActivatedException extends NotAuthorizedException {
+/**
+ * The repository of the authorities, by their name.
+ */
+@ApplicationScoped
+public class AuthorityRepository implements <%- databaseTypeSql ? 'PanacheRepositoryBase<Authority, String>' : 'PanacheMongoRepositoryBase<Authority, String>' %> {
 
-    public UserNotActivatedException(String message) {
-        super(message);
+    public boolean existsById(String name) {
+        return name != null && findByIdOptional(name).isPresent();
     }
 }

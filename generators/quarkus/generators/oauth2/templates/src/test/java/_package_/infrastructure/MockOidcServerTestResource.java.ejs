@@ -61,6 +61,8 @@ public class MockOidcServerTestResource implements QuarkusTestResourceLifecycleM
     public static String getAccessToken(String username, Set<String> groups) {
         var key = getJwk();
         return Jwt.preferredUserName(username)
+            .subject(username)
+            .audience("account")
             .groups(groups)
             .jws()
             .keyId(key.getKeyId())

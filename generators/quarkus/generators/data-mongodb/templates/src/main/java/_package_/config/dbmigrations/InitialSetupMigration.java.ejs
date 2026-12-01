@@ -26,6 +26,7 @@ import io.mongock.api.annotations.Execution;
 import io.mongock.api.annotations.RollbackExecution;
 import com.mongodb.MongoClientSettings;
 import com.mongodb.client.MongoDatabase;
+import <%=packageName%>.config.Constants;
 import <%=packageName%>.security.AuthoritiesConstants;
 import <%=packageName%>.domain.Authority;
 import java.time.Instant;
@@ -53,69 +54,54 @@ public class InitialSetupMigration {
     Authority adminAuthority = new Authority(AuthoritiesConstants.ADMIN);
     Authority userAuthority = new Authority(AuthoritiesConstants.USER);
 
-    db.createCollection("jhi_authority");
+    db.createCollection("<%= jhiTablePrefix %>_authority");
     db
-      .getCollection("jhi_authority", Authority.class)
+      .getCollection("<%= jhiTablePrefix %>_authority", Authority.class)
       .withCodecRegistry(getCodecRegistry())
       .insertMany(Arrays.asList(adminAuthority, userAuthority));
 
-      <%_ if (authenticationType !== 'oauth2') { _%>
+      <%_ if (generateBuiltInUserEntity) { _%>
         addUsers();
       <%_ } _%>
   }
 
-<%_ if (authenticationType !== 'oauth2') { _%>
+<%_ if (generateBuiltInUserEntity) { _%>
   public void addUsers() {
     Authority adminAuthority = new Authority(AuthoritiesConstants.ADMIN);
     Authority userAuthority = new Authority(AuthoritiesConstants.USER);
 
-    <%= user.persistClass %> anonymousUser = new <%= user.persistClass %>();
-    anonymousUser.id = "user-1";
-    anonymousUser.login = "anonymoususer";
-    <%_ if (authenticationType !== 'oauth2') { _%>
-    anonymousUser.password = "$2a$10$j8S5d7Sr7.8VTOYNviDPOeWX8KcYILUVJBsYV83Y5NtECayypx9lO";
-    <%_ } _%>
-    anonymousUser.firstName = "Anonymous";
-    anonymousUser.lastName = "User";
-    anonymousUser.email = "anonymous@localhost";
-    anonymousUser.activated = true;
-    anonymousUser.langKey = "<%= nativeLanguage %>";
-    anonymousUser.createdDate = Instant.now();
+    User adminUser = new User();
+    adminUser.setId("user-2");
+    adminUser.setLogin("admin");
+    adminUser.setPassword("$2a$10$gSAhZrxMllrbgj/kkK9UceBPpChGWJA7SYIb1Mqo.n5aNLq1/oRrC");
+    adminUser.setFirstName("admin");
+    adminUser.setLastName("Administrator");
+    adminUser.setEmail("admin@localhost");
+    adminUser.setActivated(true);
+    adminUser.setLangKey("<%= nativeLanguage %>");
+    adminUser.setCreatedBy(Constants.SYSTEM_ACCOUNT);
+    adminUser.setCreatedDate(Instant.now());
+    adminUser.getAuthorities().add(adminAuthority);
+    adminUser.getAuthorities().add(userAuthority);
 
-    <%= user.persistClass %> adminUser = new <%= user.persistClass %>();
-    adminUser.id = "user-2";
-    adminUser.login = "admin";
-    <%_ if (authenticationType !== 'oauth2') { _%>
-    adminUser.password = "$2a$10$gSAhZrxMllrbgj/kkK9UceBPpChGWJA7SYIb1Mqo.n5aNLq1/oRrC";
-    <%_ } _%>
-    adminUser.firstName = "admin";
-    adminUser.lastName = "Administrator";
-    adminUser.email = "admin@localhost";
-    adminUser.activated = true;
-    adminUser.langKey = "<%= nativeLanguage %>";
-    adminUser.createdDate = Instant.now();
-    adminUser.authorities.add(adminAuthority);
-    adminUser.authorities.add(userAuthority);
+    User userUser = new User();
+    userUser.setId("user-3");
+    userUser.setLogin("user");
+    userUser.setPassword("$2a$10$VEjxo0jq2YG9Rbk2HmX9S.k1uZBGYUHdUcid3g/vfiEl7lwWgOH/K");
+    userUser.setFirstName("");
+    userUser.setLastName("User");
+    userUser.setEmail("user@localhost");
+    userUser.setActivated(true);
+    userUser.setLangKey("<%= nativeLanguage %>");
+    userUser.setCreatedBy(Constants.SYSTEM_ACCOUNT);
+    userUser.setCreatedDate(Instant.now());
+    userUser.getAuthorities().add(userAuthority);
 
-    <%= user.persistClass %> userUser = new <%= user.persistClass %>();
-    userUser.id = "user-3";
-    userUser.login = "user";
-    <%_ if (authenticationType !== 'oauth2') { _%>
-    userUser.password = "$2a$10$VEjxo0jq2YG9Rbk2HmX9S.k1uZBGYUHdUcid3g/vfiEl7lwWgOH/K";
-    <%_ } _%>
-    userUser.firstName = "";
-    userUser.lastName = "User";
-    userUser.email = "user@localhost";
-    userUser.activated = true;
-    userUser.langKey = "<%= nativeLanguage %>";
-    userUser.createdDate = Instant.now();
-    userUser.authorities.add(userAuthority);
-
-    db.createCollection("jhi_user");
+    db.createCollection("<%= jhiTablePrefix %>_user");
     db
-      .getCollection("jhi_user", <%= user.persistClass %>.class)
+      .getCollection("<%= jhiTablePrefix %>_user", User.class)
       .withCodecRegistry(getCodecRegistry())
-      .insertMany(Arrays.asList(adminUser, anonymousUser, userUser));
+      .insertMany(Arrays.asList(adminUser, userUser));
   }
 <%_ } _%>
 

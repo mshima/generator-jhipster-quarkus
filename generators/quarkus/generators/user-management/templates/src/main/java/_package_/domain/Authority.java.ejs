@@ -16,21 +16,10 @@
  See the License for the specific language governing permissions and
  limitations under the License.
 -%>
-package <%=packageName%>.domain;
+package <%= packageName %>.domain;
 
-<%_ if (databaseType === 'sql') { _%>
-import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
-<%_ } _%>
-<%_ if (databaseType === 'mongodb') { _%>
-import io.quarkus.mongodb.panache.common.MongoEntity;
-import io.quarkus.mongodb.panache.PanacheMongoEntityBase;
-import io.quarkus.mongodb.panache.PanacheMongoEntityBase;
-import org.bson.codecs.pojo.annotations.BsonId;
-<%_ } _%>
-import io.quarkus.runtime.annotations.RegisterForReflection;
-import java.io.Serializable;
-import java.util.Objects;
-<%_ if (databaseType === 'sql') { _%>
+<%_ if (databaseTypeSql) { _%>
+import jakarta.persistence.Cacheable;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -38,44 +27,63 @@ import jakarta.persistence.Table;
 <%_ } _%>
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
-<%_ if (enableHibernateCache) { _%>
-import jakarta.persistence.*;
+import java.io.Serial;
+import java.io.Serializable;
+import java.util.Objects;
+<%_ if (databaseTypeMongodb) { _%>
+import io.quarkus.mongodb.panache.common.MongoEntity;
+import org.bson.codecs.pojo.annotations.BsonId;
+<%_ } _%>
+<%_ if (databaseTypeSql && enableHibernateCache) { _%>
+import org.hibernate.annotations.Cache;
+import org.hibernate.annotations.CacheConcurrencyStrategy;
 <%_ } _%>
 
 /**
- * An authority (a security role).
+ * An authority (a security role), saved by {@code AuthorityRepository}.
  */
-<%_ if (databaseType === 'sql') { _%>
+<%_ if (databaseTypeSql) { _%>
 @Entity
 @Table(name = "<%= jhiTablePrefix %>_authority")
-<%_ if (enableHibernateCache) { _%>
+  <%_ if (enableHibernateCache) { _%>
 @Cacheable
+@Cache(usage = CacheConcurrencyStrategy.NONSTRICT_READ_WRITE)
+  <%_ } _%>
+<%_ } else if (databaseTypeMongodb) { _%>
+@MongoEntity(collection = "<%= jhiTablePrefix %>_authority")
 <%_ } _%>
-<%_ } else if (databaseType === 'mongodb') { _%>
-@MongoEntity(collection="<%= jhiTablePrefix %>_authority")
-<%_ } _%>
-@RegisterForReflection
-public class Authority <% if (databaseType === 'sql') { %>extends PanacheEntityBase <% } else if (databaseType === 'mongodb') { %>extends PanacheMongoEntityBase <% }%>implements Serializable {
+public class Authority implements Serializable {
+
+    @Serial
     private static final long serialVersionUID = 1L;
 
     @NotNull
     @Size(max = 50)
-<%_ if (databaseType === 'sql') { _%>
+<%_ if (databaseTypeSql) { _%>
     @Id
-    @Column(length = 50)
-<%_ } _%>
-<%_ if (databaseType === 'mongodb') { _%>
+    @Column(name = "name", length = 50, nullable = false)
+<%_ } else if (databaseTypeMongodb) { _%>
     @BsonId
 <%_ } _%>
-    public String name;
+    private String name;
 
-    public Authority() {
-        //empty
-    }
+    public Authority() {}
 
     public Authority(String name) {
-        //for jsonb
         this.name = name;
+    }
+
+    public String getName() {
+        return name;
+    }
+
+    public void setName(String name) {
+        this.name = name;
+    }
+
+    public Authority name(String name) {
+        this.setName(name);
+        return this;
     }
 
     @Override

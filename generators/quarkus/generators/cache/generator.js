@@ -42,7 +42,7 @@ export default class extends BaseApplicationGenerator {
                             templates: ['cache/redis/RedisCache.java'],
                         }),
                         javaMainPackageTemplatesBlock({
-                            condition: ctx => ctx.cacheProvider === 'redis' && ctx.authenticationTypeJwt,
+                            condition: ctx => ctx.cacheProvider === 'redis' && ctx.generateBuiltInUserEntity,
                             templates: ['cache/redis/UserRedisCache.java'],
                         }),
                         javaTestPackageTemplatesBlock({

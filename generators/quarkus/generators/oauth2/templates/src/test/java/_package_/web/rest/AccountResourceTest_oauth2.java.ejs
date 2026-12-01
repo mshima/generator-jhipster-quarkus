@@ -87,7 +87,7 @@ public class AccountResourceTest {
             .statusCode(OK.getStatusCode())
             .extract().as(ENTITY_TYPE);
 
-        assertThat(user.login).isEqualTo("admin");
+        assertThat(user.getLogin()).isEqualTo("admin");
 
     }
 

@@ -1,0 +1,173 @@
+<%#
+ Copyright 2020-2026 the original author or authors from the JHipster project.
+
+ This file is part of the JHipster project, see https://www.jhipster.tech/
+ for more information.
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+-%>
+<%_
+const idType = user.primaryKey.type;
+const caffeine = cacheProvider === 'caffeine';
+_%>
+package <%= packageName %>.repository;
+
+<%_ if (caffeine) { _%>
+import <%= packageName %>.config.Constants;
+<%_ } _%>
+import <%= packageName %>.domain.User;
+<%_ if (databaseTypeSql) { _%>
+import <%= packageName %>.repository.EntityQueries.Condition;
+<%_ } _%>
+import <%= packageName %>.service.PageRequest;
+import <%= packageName %>.service.Paged;
+<%_ if (caffeine) { _%>
+import io.quarkus.cache.CacheInvalidate;
+import io.quarkus.cache.CacheKey;
+import io.quarkus.cache.CacheResult;
+<%_ } _%>
+<%_ if (databaseTypeSql) { _%>
+import io.quarkus.hibernate.orm.panache.PanacheRepositoryBase;
+<%_ } else { _%>
+import io.quarkus.mongodb.panache.PanacheMongoRepositoryBase;
+import io.quarkus.panache.common.Page;
+import org.bson.Document;
+<%_ } _%>
+import jakarta.enterprise.context.ApplicationScoped;
+<%_ if (databaseTypeSql) { _%>
+import java.util.List;
+import java.util.Map;
+<%_ } _%>
+import java.util.Locale;
+import java.util.Optional;
+
+/**
+ * The repository of the users. A login and an email are kept lowercased, so they are looked up lowercased.
+<%_ if (caffeine) { _%>
+ * The users read for the authentication are cached by login and by email: every change of a user evicts them.
+<%_ } _%>
+ */
+@ApplicationScoped
+public class UserRepository implements <%- databaseTypeSql ? `PanacheRepositoryBase<User, ${idType}>` : `PanacheMongoRepositoryBase<User, ${idType}>` %> {
+<%_ if (databaseTypeSql) { _%>
+
+    /** The authorities, loaded with a user. */
+    private static final List<String> AUTHORITIES = List.of("authorities");
+<%_ } _%>
+
+    public Optional<User> findOneByLogin(String login) {
+        return login == null ? Optional.empty() : find("login", login.toLowerCase(Locale.ENGLISH)).firstResultOptional();
+    }
+
+    public Optional<User> findOneByEmailIgnoreCase(String email) {
+        return email == null ? Optional.empty() : find("email", email.toLowerCase(Locale.ENGLISH)).firstResultOptional();
+    }
+
+    public Optional<User> findOneByActivationKey(String activationKey) {
+        return activationKey == null ? Optional.empty() : find("activationKey", activationKey).firstResultOptional();
+    }
+
+    public Optional<User> findOneByResetKey(String resetKey) {
+        return resetKey == null ? Optional.empty() : find("resetKey", resetKey).firstResultOptional();
+    }
+
+    /**
+     * A user by its login, with its authorities.
+     *
+     * @param login the login.
+     * @return the user.
+     */
+<%_ if (caffeine) { _%>
+    @CacheResult(cacheName = Constants.USERS_BY_LOGIN_CACHE)
+<%_ } _%>
+    public Optional<User> findOneWithAuthoritiesByLogin(String login) {
+<%_ if (databaseTypeSql) { _%>
+        return login == null
+            ? Optional.empty()
+            : find("select u from User u left join fetch u.authorities where u.login = ?1", login.toLowerCase(Locale.ENGLISH)).firstResultOptional();
+<%_ } else { _%>
+        return findOneByLogin(login);
+<%_ } _%>
+    }
+
+    /**
+     * A user by its email, with its authorities.
+     *
+     * @param email the email.
+     * @return the user.
+     */
+<%_ if (caffeine) { _%>
+    @CacheResult(cacheName = Constants.USERS_BY_EMAIL_CACHE)
+<%_ } _%>
+    public Optional<User> findOneWithAuthoritiesByEmailIgnoreCase(String email) {
+<%_ if (databaseTypeSql) { _%>
+        return email == null
+            ? Optional.empty()
+            : find("select u from User u left join fetch u.authorities where u.email = ?1", email.toLowerCase(Locale.ENGLISH)).firstResultOptional();
+<%_ } else { _%>
+        return findOneByEmailIgnoreCase(email);
+<%_ } _%>
+    }
+
+    /**
+     * A page of the users, with their authorities.
+     *
+     * @param pageRequest the page, its sort validated.
+     * @param activatedOnly whether only the activated users are listed.
+     * @return the page.
+     */
+    public Paged<User> findPage(PageRequest pageRequest, boolean activatedOnly) {
+<%_ if (databaseTypeSql) { _%>
+        Condition condition = activatedOnly ? new Condition("e.activated = :activated", Map.of("activated", true)) : Condition.none();
+        return EntityQueries.findPage(getEntityManager(), User.class, "id", condition, pageRequest, AUTHORITIES);
+<%_ } else { _%>
+        Document query = activatedOnly ? new Document("activated", true) : new Document();
+        Document sort = new Document();
+        for (PageRequest.Order order : pageRequest.orders()) {
+            sort.append("id".equals(order.property()) ? "_id" : order.property(), order.ascending() ? 1 : -1);
+        }
+        return new Paged<>(
+            find(query, sort).page(Page.of(pageRequest.page(), pageRequest.size())).list(),
+            pageRequest.page(),
+            pageRequest.size(),
+            count(query)
+        );
+<%_ } _%>
+    }
+
+    public boolean existsById(<%= idType %> id) {
+        return id != null && findByIdOptional(id).isPresent();
+    }
+<%_ if (caffeine) { _%>
+
+    /**
+     * Evicts the cached user of a login.
+     *
+     * @param login the login.
+     */
+    @CacheInvalidate(cacheName = Constants.USERS_BY_LOGIN_CACHE)
+    public void evictLogin(@CacheKey String login) {
+        // the cache is evicted by the interceptor
+    }
+
+    /**
+     * Evicts the cached user of an email.
+     *
+     * @param email the email.
+     */
+    @CacheInvalidate(cacheName = Constants.USERS_BY_EMAIL_CACHE)
+    public void evictEmail(@CacheKey String email) {
+        // the cache is evicted by the interceptor
+    }
+<%_ } _%>
+}

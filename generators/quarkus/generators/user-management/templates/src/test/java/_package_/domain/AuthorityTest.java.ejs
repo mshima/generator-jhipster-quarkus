@@ -38,13 +38,13 @@ public class AuthorityTest {
         var authorityB = new Authority();
         assertThat(authorityA).isEqualTo(authorityB);
 
-        authorityB.name = AuthoritiesConstants.ADMIN;
+        authorityB.setName(AuthoritiesConstants.ADMIN);
         assertThat(authorityA).isNotEqualTo(authorityB);
 
-        authorityA.name = AuthoritiesConstants.USER;
+        authorityA.setName(AuthoritiesConstants.USER);
         assertThat(authorityA).isNotEqualTo(authorityB);
 
-        authorityB.name = AuthoritiesConstants.USER;
+        authorityB.setName(AuthoritiesConstants.USER);
         assertThat(authorityA).isEqualTo(authorityB);
         assertThat(authorityA.hashCode()).isEqualTo(authorityB.hashCode());
     }

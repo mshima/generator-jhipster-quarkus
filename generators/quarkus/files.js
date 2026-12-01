@@ -116,11 +116,8 @@ export const serverFiles = {
                 'web/rest/errors/FieldErrorVM.java',
                 'web/rest/errors/HttpErrorHandlers.java',
                 'web/rest/errors/Problem.java',
-            ],
-        }),
-        javaMainPackageTemplatesBlock({
-            condition: ctx => ctx.databaseTypeSql || ctx.databaseTypeMongodb,
-            templates: [
+                'web/rest/errors/ProblemException.java',
+                // The errors of the requests and of the entities, which the translator answers in any application
                 'web/rest/errors/InvalidCriteriaException.java',
                 'web/rest/errors/InvalidParameterException.java',
                 'web/rest/errors/RelatedEntityNotFoundException.java',
@@ -130,7 +127,13 @@ export const serverFiles = {
     ],
     serverJavaWeb: [
         javaMainPackageTemplatesBlock({
-            templates: ['web/util/HeaderUtil.java', 'web/util/ResponseUtil.java'],
+            templates: [
+                'web/util/HeaderUtil.java',
+                'web/util/ResponseUtil.java',
+                // The methods of each path, in the Allow header of OPTIONS and of a method a path does not have
+                'web/rest/ResourceMethods.java',
+                'web/rest/OptionsRequestFilter.java',
+            ],
         }),
         // The pages, the sort, the ids and the patches of the entities
         javaMainPackageTemplatesBlock({

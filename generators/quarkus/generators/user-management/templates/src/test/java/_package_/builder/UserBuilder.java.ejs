@@ -21,7 +21,7 @@ package <%=packageName%>.builder;
 import <%=packageName%>.domain.Authority;
 import <%=packageName%>.domain.User;
 import <%=packageName%>.security.AuthoritiesConstants;
-import <%=packageName%>.service.dto.UserDTO;
+import <%=packageName%>.service.dto.AdminUserDTO;
 import <%=packageName%>.web.rest.vm.ManagedUserVM;
 
 import java.util.Collections;
@@ -50,49 +50,49 @@ public class UserBuilder {
 
     public static UserBuilder aUser(ManagedUserVM user) {
         return aUser()
-            .withLogin(user.login)
-            .withPassword(user.password)
-            .withFirstName(user.firstName)
-            .withLastName(user.lastName)
-            .withEmail(user.email)
-            .withImageUrl(user.imageUrl)
-            .withAuthorities(user.authorities);
+            .withLogin(user.getLogin())
+            .withPassword(user.getPassword())
+            .withFirstName(user.getFirstName())
+            .withLastName(user.getLastName())
+            .withEmail(user.getEmail())
+            .withImageUrl(user.getImageUrl())
+            .withAuthorities(user.getAuthorities());
     }
 
     public ManagedUserVM buildVM() {
         ManagedUserVM user = new ManagedUserVM();
-        user.login = this.login;
-        user.password = this.password;
-        user.firstName = this.firstName;
-        user.lastName = this.lastName;
-        user.email = this.email;
-        user.imageUrl = this.imageUrl;
-        user.langKey = this.langKey;
-        user.authorities = Collections.unmodifiableSet(this.authorities);
+        user.setLogin(this.login);
+        user.setPassword(this.password);
+        user.setFirstName(this.firstName);
+        user.setLastName(this.lastName);
+        user.setEmail(this.email);
+        user.setImageUrl(this.imageUrl);
+        user.setLangKey(this.langKey);
+        user.setAuthorities(Collections.unmodifiableSet(this.authorities));
         return user;
     }
 
-    public UserDTO buildDTO() {
-        UserDTO user = new UserDTO();
-        user.login = this.login;
-        user.firstName = this.firstName;
-        user.lastName = this.lastName;
-        user.email = this.email;
-        user.imageUrl = this.imageUrl;
-        user.langKey = this.langKey;
-        user.authorities = Collections.unmodifiableSet(this.authorities);
+    public AdminUserDTO buildDTO() {
+        AdminUserDTO user = new AdminUserDTO();
+        user.setLogin(this.login);
+        user.setFirstName(this.firstName);
+        user.setLastName(this.lastName);
+        user.setEmail(this.email);
+        user.setImageUrl(this.imageUrl);
+        user.setLangKey(this.langKey);
+        user.setAuthorities(Collections.unmodifiableSet(this.authorities));
         return user;
     }
 
     public User build() {
         User user = new User();
-        user.login = this.login;
-        user.firstName = this.firstName;
-        user.lastName = this.lastName;
-        user.email = this.email;
-        user.imageUrl = this.imageUrl;
-        user.langKey = this.langKey;
-        user.authorities = Collections.unmodifiableSet(this.authorities.stream().map(Authority::new).collect(Collectors.toSet()));
+        user.setLogin(this.login);
+        user.setFirstName(this.firstName);
+        user.setLastName(this.lastName);
+        user.setEmail(this.email);
+        user.setImageUrl(this.imageUrl);
+        user.setLangKey(this.langKey);
+        user.setAuthorities(Collections.unmodifiableSet(this.authorities.stream().map(Authority::new).collect(Collectors.toSet())));
         return user;
     }
 

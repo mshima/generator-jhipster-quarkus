@@ -97,17 +97,17 @@ public class UserJWTControllerTest {
     @Test
     public void testAuthorize() {
         var user = new ManagedUserVM();
-        user.login = "user-jwt-controller";
-        user.email = "user-jwt-controller@example.com";
-        user.password = "test";
+        user.setLogin("user-jwt-controller");
+        user.setEmail("user-jwt-controller@example.com");
+        user.setPassword("test");
 
         registerUser(user);
-        activateUser(user.email);
-        var token = TestUtil.getToken(user.login, user.password);
+        activateUser(user.getEmail());
+        var token = TestUtil.getToken(user.getLogin(), user.getPassword());
 
         var login = new LoginVM();
-        login.username = "user-jwt-controller";
-        login.password = "test";
+        login.setUsername("user-jwt-controller");
+        login.setPassword("test");
 
         given()
             .body(login)
@@ -126,19 +126,19 @@ public class UserJWTControllerTest {
     @Test
     public void testAuthorizeWithRememberMe() {
         var user = new ManagedUserVM();
-        user.login = "user-jwt-controller-remember-me";
-        user.email = "user-jwt-controller-remember-me@example.com";
-        user.activated = true;
-        user.password = "test";
+        user.setLogin("user-jwt-controller-remember-me");
+        user.setEmail("user-jwt-controller-remember-me@example.com");
+        user.setActivated(true);
+        user.setPassword("test");
 
         registerUser(user);
-        activateUser(user.email);
-        var token = TestUtil.getToken(user.login, user.password);
+        activateUser(user.getEmail());
+        var token = TestUtil.getToken(user.getLogin(), user.getPassword());
 
         var login = new LoginVM();
-        login.username = "user-jwt-controller-remember-me";
-        login.password = "test";
-        login.rememberMe = true;
+        login.setUsername("user-jwt-controller-remember-me");
+        login.setPassword("test");
+        login.setRememberMe(true);
 
         given()
             .body(login)
@@ -157,8 +157,8 @@ public class UserJWTControllerTest {
     @Test
     public void testAuthorizeFails() {
         var login = new LoginVM();
-        login.username = "wrong-user";
-        login.password = "wrong password";
+        login.setUsername("wrong-user");
+        login.setPassword("wrong password");
 
         given()
             .body(login)

@@ -16,13 +16,24 @@
  See the License for the specific language governing permissions and
  limitations under the License.
 -%>
-package <%=packageName%>.security;
+package <%= packageName %>.web.rest.errors;
 
-import jakarta.ws.rs.NotAuthorizedException;
+/**
+ * An error answered with the problem it carries, its status, type, title, detail and message as they are: the errors
+ * of the application that are not alerts of an entity, like an invalid password or an invalid key of the account.
+ */
+public class ProblemException extends RuntimeException {
 
-public class UsernameNotFoundException extends NotAuthorizedException {
+    private static final long serialVersionUID = 1L;
 
-    public UsernameNotFoundException(String message) {
-        super(message);
+    private final transient Problem problem;
+
+    public ProblemException(Problem problem) {
+        super(problem.message());
+        this.problem = problem;
+    }
+
+    public Problem getProblem() {
+        return problem;
     }
 }

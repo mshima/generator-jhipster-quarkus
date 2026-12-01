@@ -16,16 +16,17 @@
  See the License for the specific language governing permissions and
  limitations under the License.
 -%>
-package <%=packageName%>.web.rest.errors;
+package <%= packageName %>.web.rest.errors;
 
-import static jakarta.ws.rs.core.Response.Status.BAD_REQUEST;
+/**
+ * A request of the account that refers to nothing: an activation key or a reset key that no user has, or a current
+ * user that does not exist any more. A 400 titled {@code Account resource request invalid}.
+ */
+public class AccountResourceException extends ProblemException {
 
-import jakarta.ws.rs.WebApplicationException;
-import jakarta.ws.rs.core.Response;
+    private static final long serialVersionUID = 1L;
 
-public class EmailNotFoundException extends BadRequestAlertException {
-
-    public EmailNotFoundException() {
-        super("Email address not registered", "userManagement", "emailnotfound");
+    public AccountResourceException(String detail) {
+        super(Problem.of(400).title("Account resource request invalid").detail(detail));
     }
 }

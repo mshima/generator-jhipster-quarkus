@@ -42,6 +42,8 @@ import java.util.Set;
 @Priority(10)
 public class ProblemAuthenticationChallenge implements HttpAuthenticationMechanism {
 
+    private static final String FAILURE = ProblemAuthenticationChallenge.class.getName() + ".failure";
+
     @Inject
     @Delegate
     @Any
@@ -49,7 +51,8 @@ public class ProblemAuthenticationChallenge implements HttpAuthenticationMechani
 
     @Override
     public Uni<SecurityIdentity> authenticate(RoutingContext context, IdentityProviderManager identityProviderManager) {
-        return delegate.authenticate(context, identityProviderManager);
+        // The failure of a token sent, for the challenge: invalid or expired
+        return delegate.authenticate(context, identityProviderManager).onFailure().invoke(failure -> context.put(FAILURE, failure));
     }
 
     @Override
@@ -71,10 +74,17 @@ public class ProblemAuthenticationChallenge implements HttpAuthenticationMechani
             return delegate.sendChallenge(context);
         }
 <%_ } _%>
-        Problem.of(401)
-            .detail(Problem.reason(401))
-            .header("WWW-Authenticate", BearerChallenge.unauthenticated(BearerChallenge.baseUrl(context.request())))
-            .send(context);
+        String baseUrl = BearerChallenge.baseUrl(context.request());
+        Throwable failure = context.get(FAILURE);
+        boolean invalidToken = failure != null || BearerChallenge.hasBearerToken(context.request().getHeader("Authorization"));
+        String challenge;
+        try {
+            challenge = invalidToken ? BearerChallenge.invalidToken(baseUrl, failure) : BearerChallenge.unauthenticated(baseUrl);
+        } catch (RuntimeException e) {
+            // The answer is sent whatever the failure was
+            challenge = BearerChallenge.unauthenticated(baseUrl);
+        }
+        Problem.of(401).detail(Problem.reason(401)).header("WWW-Authenticate", challenge).send(context);
         return Uni.createFrom().item(true);
     }
 

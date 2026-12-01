@@ -83,18 +83,26 @@ public interface JHipsterProperties {
             Jwt jwt();
 
             interface Jwt {
+                /**
+                 * The secret of the signature of the tokens, in base64 (HS512): required, a deployment sets its own
+                 * (JHIPSTER_SECURITY_AUTHENTICATION_JWT_BASE64_SECRET), application-secret-samples.properties holds a
+                 * sample for development and the tests.
+                 */
+                String base64Secret();
 
-               /** The secret of the signature of the tokens, in base64, which application-secret-samples.properties holds in development. */
-               Optional<String> base64Secret();
-               String issuer();
-               long tokenValidityInSeconds();
-               long tokenValidityInSecondsForRememberMe();
-               PrivateKey privateKey();
+                long tokenValidityInSeconds();
 
-               interface PrivateKey {
-                   String location();
-                }
+                long tokenValidityInSecondsForRememberMe();
             }
+        }
+<%_ } _%>
+<%_ if (authenticationTypeOauth2) { _%>
+
+        OAuth2 oauth2();
+
+        interface OAuth2 {
+            /** The audiences of an access token this resource accepts. */
+            List<String> audience();
         }
 <%_ } _%>
     }

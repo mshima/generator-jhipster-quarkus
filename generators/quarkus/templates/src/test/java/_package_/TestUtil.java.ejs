@@ -87,8 +87,8 @@ public final class TestUtil {
     public static String getToken(String username, String password) {
         //Authenticating user
         var login = new LoginVM();
-        login.username = username;
-        login.password = password;
+        login.setUsername(username);
+        login.setPassword(password);
 
         return given()
             .body(login)

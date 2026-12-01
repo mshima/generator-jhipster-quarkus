@@ -100,8 +100,7 @@ export const prepareQuarkusEntity = ({ application, entity }) => {
             otherEntityName: otherEntity.entityInstance,
             otherIdName: otherPrimaryKey.name,
             otherIdType: otherPrimaryKey.type,
-            // The built-in entities of the user management have public fields
-            otherIdGetter: builtIn ? otherPrimaryKey.name : `${otherPrimaryKey.propertySupplierName}()`,
+            otherIdGetter: `${otherPrimaryKey.propertySupplierName ?? `get${otherPrimaryKey.nameCapitalized}`}()`,
             otherIdSetter: otherPrimaryKey.propertyConsumerName ?? `set${otherPrimaryKey.nameCapitalized}`,
         };
     });

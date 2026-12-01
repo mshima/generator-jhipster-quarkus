@@ -55,9 +55,9 @@ public class MailServiceTest {
 
     User user() {
         User user = new User();
-        user.login = "john";
-        user.email = "john.doe@example.com";
-        user.langKey = "en";
+        user.setLogin("john");
+        user.setEmail("john.doe@example.com");
+        user.setLangKey("en");
 
         return user;
     }
@@ -68,7 +68,7 @@ public class MailServiceTest {
 
         mailService.sendActivationEmail(user);
 
-        List<MailMessage> sent = mailbox.getMailMessagesSentTo(user.email);
+        List<MailMessage> sent = mailbox.getMailMessagesSentTo(user.getEmail());
         assertThat(sent).hasSize(1);
         MailMessage actual = sent.get(0);
         assertThat(actual.getHtml()).contains("Your JHipster account has been created, please click on the URL below to activate it:");
@@ -81,7 +81,7 @@ public class MailServiceTest {
 
         mailService.sendCreationEmail(user);
 
-        List<MailMessage> sent = mailbox.getMailMessagesSentTo(user.email);
+        List<MailMessage> sent = mailbox.getMailMessagesSentTo(user.getEmail());
         assertThat(sent).hasSize(1);
         MailMessage actual = sent.get(0);
         assertThat(actual.getHtml()).contains("Your JHipster account has been created, please click on the URL below to access it:");
@@ -94,7 +94,7 @@ public class MailServiceTest {
 
         mailService.sendPasswordResetMail(user);
 
-        List<MailMessage> sent = mailbox.getMailMessagesSentTo(user.email);
+        List<MailMessage> sent = mailbox.getMailMessagesSentTo(user.getEmail());
         assertThat(sent).hasSize(1);
         MailMessage actual = sent.get(0);
         assertThat(actual.getHtml()).contains("For your JHipster account a password reset was requested, please click on the URL below to reset it:");

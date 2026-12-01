@@ -5,6 +5,9 @@ exports[`SubGenerator quarkus:oauth2 of quarkus JHipster blueprint > run > shoul
   ".yo-rc.json": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/security/oauth2/ClaimsSecurityIdentityAugmentor.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/web/rest/AuthInfoResource.java": {
     "stateCleared": "modified",
   },

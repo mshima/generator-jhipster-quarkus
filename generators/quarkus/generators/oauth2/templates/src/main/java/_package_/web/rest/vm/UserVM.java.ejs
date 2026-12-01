@@ -16,42 +16,104 @@
  See the License for the specific language governing permissions and
  limitations under the License.
 -%>
-package <%=packageName%>.web.rest.vm;
+package <%= packageName %>.web.rest.vm;
 
 import io.quarkus.runtime.annotations.RegisterForReflection;
-
-import java.time.Instant;
 import java.util.Set;
 
 /**
- * View Model to represent IdP User.
+ * The current user, from the claims of its token: the users are the ones of the provider.
  */
 @RegisterForReflection
 public class UserVM {
 
-    public String id;
+    private String id;
 
-    public String login;
+    private String login;
 
-    public String firstName;
+    private String firstName;
 
-    public String lastName;
+    private String lastName;
 
-    public String email;
+    private String email;
 
-    public String imageUrl;
+    private String imageUrl;
 
-    public boolean activated = false;
+    private boolean activated;
 
-    public String langKey;
+    private String langKey;
 
-    public String createdBy;
+    private Set<String> authorities;
 
-    public Instant createdDate;
+    public String getId() {
+        return id;
+    }
 
-    public String lastModifiedBy;
+    public void setId(String id) {
+        this.id = id;
+    }
 
-    public Instant lastModifiedDate;
+    public String getLogin() {
+        return login;
+    }
 
-    public Set<String> authorities;
+    public void setLogin(String login) {
+        this.login = login;
+    }
+
+    public String getFirstName() {
+        return firstName;
+    }
+
+    public void setFirstName(String firstName) {
+        this.firstName = firstName;
+    }
+
+    public String getLastName() {
+        return lastName;
+    }
+
+    public void setLastName(String lastName) {
+        this.lastName = lastName;
+    }
+
+    public String getEmail() {
+        return email;
+    }
+
+    public void setEmail(String email) {
+        this.email = email;
+    }
+
+    public String getImageUrl() {
+        return imageUrl;
+    }
+
+    public void setImageUrl(String imageUrl) {
+        this.imageUrl = imageUrl;
+    }
+
+    public boolean isActivated() {
+        return activated;
+    }
+
+    public void setActivated(boolean activated) {
+        this.activated = activated;
+    }
+
+    public String getLangKey() {
+        return langKey;
+    }
+
+    public void setLangKey(String langKey) {
+        this.langKey = langKey;
+    }
+
+    public Set<String> getAuthorities() {
+        return authorities;
+    }
+
+    public void setAuthorities(Set<String> authorities) {
+        this.authorities = authorities;
+    }
 }

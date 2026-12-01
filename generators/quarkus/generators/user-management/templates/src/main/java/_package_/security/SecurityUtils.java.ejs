@@ -1,0 +1,64 @@
+<%#
+ Copyright 2020-2026 the original author or authors from the JHipster project.
+
+ This file is part of the JHipster project, see https://www.jhipster.tech/
+ for more information.
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+-%>
+package <%= packageName %>.security;
+
+import <%= packageName %>.config.Constants;
+import io.quarkus.arc.Arc;
+import io.quarkus.arc.InstanceHandle;
+import io.quarkus.security.identity.CurrentIdentityAssociation;
+import io.quarkus.security.identity.SecurityIdentity;
+import java.util.Optional;
+
+/**
+ * The user of the current request.
+ */
+public final class SecurityUtils {
+
+    private SecurityUtils() {}
+
+    /**
+     * The login of the current user.
+     *
+     * @return the login, empty for an anonymous request or out of a request.
+     */
+    public static Optional<String> getCurrentUserLogin() {
+        try (InstanceHandle<CurrentIdentityAssociation> association = Arc.container().instance(CurrentIdentityAssociation.class)) {
+            if (!association.isAvailable()) {
+                return Optional.empty();
+            }
+            SecurityIdentity identity = association.get().getIdentity();
+            if (identity == null || identity.isAnonymous() || identity.getPrincipal() == null) {
+                return Optional.empty();
+            }
+            return Optional.ofNullable(identity.getPrincipal().getName()).filter(name -> !name.isBlank());
+        } catch (RuntimeException e) {
+            // Out of a request: no current user
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * The auditor of a change: the login of the current user, {@code system} for an anonymous request.
+     *
+     * @return the auditor.
+     */
+    public static String getCurrentAuditor() {
+        return getCurrentUserLogin().orElse(Constants.SYSTEM_ACCOUNT);
+    }
+}

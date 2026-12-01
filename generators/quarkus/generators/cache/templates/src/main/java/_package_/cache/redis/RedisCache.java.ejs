@@ -57,6 +57,15 @@ public abstract class RedisCache<T> {
      */
     final String prefix;
 
+    /**
+     * The JSON mapper of the values of this cache: the one of the application by default.
+     *
+     * @return the mapper.
+     */
+    protected ObjectMapper mapper() {
+        return objectMapper;
+    }
+
     public RedisCache(String prefix, Class<T> type) {
         this.type = type;
         this.prefix = prefix;
@@ -174,7 +183,7 @@ public abstract class RedisCache<T> {
             return null;
         }
 
-        return objectMapper.readValue(response.toString(), this.type);
+        return mapper().readValue(response.toString(), this.type);
     }
 
     protected String serialize(T value) {
@@ -182,6 +191,6 @@ public abstract class RedisCache<T> {
             return null;
         }
 
-        return objectMapper.writeValueAsString(value);
+        return mapper().writeValueAsString(value);
     }
 }

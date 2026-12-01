@@ -19,6 +19,7 @@
 package <%= packageName %>.web.rest.errors;
 
 import <%= packageName %>.security.BearerChallenge;
+import <%= packageName %>.web.rest.ResourceMethods;
 <%_ if (databaseTypeMongodb) { _%>
 import com.mongodb.ErrorCategory;
 import com.mongodb.MongoWriteException;
@@ -27,9 +28,6 @@ import io.quarkus.runtime.configuration.ConfigUtils;
 import io.quarkus.security.AuthenticationFailedException;
 import io.quarkus.security.ForbiddenException;
 import io.quarkus.security.UnauthorizedException;
-import jakarta.enterprise.inject.Any;
-import jakarta.enterprise.inject.spi.Bean;
-import jakarta.enterprise.inject.spi.BeanManager;
 import jakarta.inject.Inject;
 <%_ if (databaseTypeSql) { _%>
 import jakarta.persistence.EntityNotFoundException;
@@ -39,7 +37,6 @@ import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.ElementKind;
 import jakarta.validation.Path;
-import jakarta.ws.rs.HttpMethod;
 import jakarta.ws.rs.NotAcceptableException;
 import jakarta.ws.rs.NotAllowedException;
 import jakarta.ws.rs.NotFoundException;
@@ -48,15 +45,10 @@ import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.UriInfo;
-import java.lang.annotation.Annotation;
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeSet;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 <%_ if (databaseTypeSql) { _%>
 import org.hibernate.PropertyValueException;
@@ -85,18 +77,15 @@ public class ExceptionTranslator {
         "AdminUserDTO",
         "ManagedUserVM",
         "UserResource",
+        "PublicUserResource",
         "AccountResource"
     );
-
-    private static final Pattern PATH_PARAMETER = Pattern.compile("\\{\\s*[\\w.-]+\\s*(:\\s*((?:[^{}]|\\{[^{}]*})*))?}");
-
-    private static volatile List<ResourceMethod> resourceMethods;
 
     @ConfigProperty(name = "application.name")
     String applicationName;
 
     @Inject
-    BeanManager beanManager;
+    ResourceMethods resourceMethods;
 
     @ServerExceptionMapper
     public Response badRequestAlert(BadRequestAlertException exception, UriInfo uriInfo) {
@@ -109,6 +98,11 @@ public class ExceptionTranslator {
             .header("X-" + applicationName + "-error", message)
             .header("X-" + applicationName + "-params", exception.getEntityName())
             .toResponse();
+    }
+
+    @ServerExceptionMapper
+    public Response problem(ProblemException exception, UriInfo uriInfo) {
+        return exception.getProblem().path(path(uriInfo)).toResponse();
     }
 
     @ServerExceptionMapper
@@ -164,7 +158,7 @@ public class ExceptionTranslator {
     @ServerExceptionMapper
     public Response notAllowed(NotAllowedException exception, UriInfo uriInfo) {
         Problem problem = Problem.of(405).detail(Problem.reason(405)).path(path(uriInfo));
-        Set<String> allowed = allowedMethods(uriInfo.getPath());
+        Set<String> allowed = resourceMethods.allowed(uriInfo.getPath());
         if (!allowed.isEmpty()) {
             problem.header("Allow", String.join(", ", allowed));
         }
@@ -249,6 +243,9 @@ public class ExceptionTranslator {
             }
             if (cause instanceof BadRequestAlertException badRequestAlert) {
                 return badRequestAlert(badRequestAlert, uriInfo);
+            }
+            if (cause instanceof ProblemException problem) {
+                return problem(problem, uriInfo);
             }
             if (cause instanceof RelatedEntityNotFoundException relatedEntityNotFound) {
                 return dataIntegrityViolation(relatedEntityNotFound, uriInfo);
@@ -350,76 +347,6 @@ public class ExceptionTranslator {
         return "Failed to convert a parameter of the request";
     }
 
-    /**
-     * The methods of the routes of a path, for the {@code Allow} header of a method that is not one of them.
-     */
-    private Set<String> allowedMethods(String path) {
-        String normalized = normalize(path);
-        Set<String> allowed = new TreeSet<>();
-        for (ResourceMethod method : resourceMethods()) {
-            if (method.pattern().matcher(normalized).matches()) {
-                allowed.add(method.httpMethod());
-            }
-        }
-        return allowed;
-    }
-
-    private List<ResourceMethod> resourceMethods() {
-        List<ResourceMethod> methods = resourceMethods;
-        if (methods == null) {
-            methods = new ArrayList<>();
-            for (Bean<?> bean : beanManager.getBeans(Object.class, Any.Literal.INSTANCE)) {
-                Class<?> type = bean.getBeanClass();
-                jakarta.ws.rs.Path classPath = type.getAnnotation(jakarta.ws.rs.Path.class);
-                if (classPath == null) {
-                    continue;
-                }
-                for (Method method : type.getMethods()) {
-                    String httpMethod = httpMethod(method);
-                    if (httpMethod == null) {
-                        continue;
-                    }
-                    jakarta.ws.rs.Path methodPath = method.getAnnotation(jakarta.ws.rs.Path.class);
-                    String template = normalize(classPath.value() + "/" + (methodPath == null ? "" : methodPath.value()));
-                    methods.add(new ResourceMethod(httpMethod, Pattern.compile(regex(template))));
-                }
-            }
-            resourceMethods = methods;
-        }
-        return methods;
-    }
-
-    private static String httpMethod(Method method) {
-        for (Annotation annotation : method.getAnnotations()) {
-            HttpMethod httpMethod = annotation.annotationType().getAnnotation(HttpMethod.class);
-            if (httpMethod != null) {
-                return httpMethod.value();
-            }
-        }
-        return null;
-    }
-
-    private static String regex(String template) {
-        StringBuilder regex = new StringBuilder();
-        Matcher matcher = PATH_PARAMETER.matcher(template);
-        int start = 0;
-        while (matcher.find()) {
-            regex.append(Pattern.quote(template.substring(start, matcher.start())));
-            regex
-                .append('(')
-                .append(matcher.group(2) != null ? matcher.group(2).trim() : "[^/]+")
-                .append(')');
-            start = matcher.end();
-        }
-        regex.append(Pattern.quote(template.substring(start)));
-        return regex.toString();
-    }
-
-    private static String normalize(String path) {
-        String normalized = ("/" + path).replaceAll("/+", "/");
-        return normalized.length() > 1 && normalized.endsWith("/") ? normalized.substring(0, normalized.length() - 1) : normalized;
-    }
-
     private static boolean causedBy(Throwable exception, Class<? extends Throwable> type) {
         for (Throwable cause = exception; cause != null; cause = cause.getCause() == cause ? null : cause.getCause()) {
             if (type.isInstance(cause)) {
@@ -442,5 +369,4 @@ public class ExceptionTranslator {
         return ConfigUtils.getProfiles().contains("prod");
     }
 
-    private record ResourceMethod(String httpMethod, Pattern pattern) {}
 }

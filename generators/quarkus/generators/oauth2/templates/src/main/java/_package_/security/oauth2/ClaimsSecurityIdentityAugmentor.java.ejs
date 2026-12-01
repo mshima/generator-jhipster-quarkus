@@ -1,0 +1,126 @@
+<%#
+ Copyright 2020-2026 the original author or authors from the JHipster project.
+
+ This file is part of the JHipster project, see https://www.jhipster.tech/
+ for more information.
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+-%>
+package <%= packageName %>.security.oauth2;
+
+import io.quarkus.oidc.IdTokenCredential;
+import io.quarkus.security.AuthenticationFailedException;
+import io.quarkus.security.identity.AuthenticationRequestContext;
+import io.quarkus.security.identity.SecurityIdentity;
+import io.quarkus.security.identity.SecurityIdentityAugmentor;
+import io.quarkus.security.runtime.QuarkusSecurityIdentity;
+import io.smallrye.mutiny.Uni;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.json.JsonArray;
+import jakarta.json.JsonString;
+import jakarta.json.JsonValue;
+import java.util.Collection;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
+import org.eclipse.microprofile.jwt.JsonWebToken;
+
+/**
+ * The user of a token of the provider:
+ * <ul>
+ * <li>its roles are the values {@code ROLE_*} of the first claim present of {@code groups}, {@code roles} and
+ * {@code https://www.jhipster.tech/roles}, so that a provider sending {@code groups} gives roles too;</li>
+ * <li>its name is the claim {@code preferred_username} ({@code quarkus.oidc.token.principal-claim});</li>
+ * <li>an access token sent as a bearer token is refused (401 {@code invalid_token}) without the claim {@code sub}
+ * (RFC 9068), or when its audience is not one of {@code jhipster.security.oauth2.audience}: a token of another
+ * resource, or an id token, whose audience is the client.</li>
+ * </ul>
+ */
+@ApplicationScoped
+public class ClaimsSecurityIdentityAugmentor implements SecurityIdentityAugmentor {
+
+    /** The claims of the roles, the first one present is read. */
+    private static final List<String> ROLES_CLAIMS = List.of("groups", "roles", "https://www.jhipster.tech/roles");
+
+    private static final String ROLE_PREFIX = "ROLE_";
+
+    @ConfigProperty(name = "jhipster.security.oauth2.audience")
+    List<String> audience;
+
+    @Override
+    public Uni<SecurityIdentity> augment(SecurityIdentity identity, AuthenticationRequestContext context) {
+        if (identity.isAnonymous() || !(identity.getPrincipal() instanceof JsonWebToken token)) {
+            return Uni.createFrom().item(identity);
+        }
+        if (identity.getCredential(IdTokenCredential.class) == null) {
+            // A bearer token: an access token of this resource, of a subject
+            checkAccessToken(token);
+        }
+        QuarkusSecurityIdentity.Builder builder = QuarkusSecurityIdentity.builder()
+            .setPrincipal(token)
+            .addCredentials(identity.getCredentials())
+            .addAttributes(identity.getAttributes())
+            .addRoles(roles(token));
+        return Uni.createFrom().item(builder.build());
+    }
+
+    private void checkAccessToken(JsonWebToken token) {
+        String subject = token.getSubject();
+        if (subject == null || subject.isBlank()) {
+            throw new AuthenticationFailedException("The access token has no subject");
+        }
+        Set<String> tokenAudience = token.getAudience();
+        if (tokenAudience == null || tokenAudience.stream().noneMatch(audience::contains)) {
+            throw new AuthenticationFailedException("The access token is not for this resource");
+        }
+    }
+
+    /**
+     * The roles of a token: the values {@code ROLE_*} of the first claim present of {@link #ROLES_CLAIMS}.
+     *
+     * @param token the token.
+     * @return the roles.
+     */
+    static Set<String> roles(JsonWebToken token) {
+        for (String claim : ROLES_CLAIMS) {
+            Object value = token.getClaim(claim);
+            if (value != null) {
+                Set<String> roles = new LinkedHashSet<>();
+                for (String role : values(value)) {
+                    if (role.startsWith(ROLE_PREFIX)) {
+                        roles.add(role);
+                    }
+                }
+                return roles;
+            }
+        }
+        return Set.of();
+    }
+
+    private static List<String> values(Object value) {
+        if (value instanceof JsonArray array) {
+            return array.stream().filter(JsonString.class::isInstance).map(item -> ((JsonString) item).getString()).toList();
+        }
+        if (value instanceof JsonString string) {
+            return List.of(string.getString());
+        }
+        if (value instanceof Collection<?> collection) {
+            return collection.stream().map(String::valueOf).toList();
+        }
+        if (value instanceof JsonValue) {
+            return List.of();
+        }
+        return List.of(String.valueOf(value).split("\\s+"));
+    }
+}

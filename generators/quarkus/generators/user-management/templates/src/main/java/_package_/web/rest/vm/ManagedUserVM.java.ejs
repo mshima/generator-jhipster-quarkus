@@ -16,28 +16,37 @@
  See the License for the specific language governing permissions and
  limitations under the License.
 -%>
-package <%=packageName%>.web.rest.vm;
+package <%= packageName %>.web.rest.vm;
 
+import <%= packageName %>.service.dto.AdminUserDTO;
 import io.quarkus.runtime.annotations.RegisterForReflection;
-
-import <%=packageName%>.service.dto.UserDTO;
 import jakarta.validation.constraints.Size;
 
 /**
- * View Model extending the UserDTO, which is meant to be used in the user management UI.
+ * A user with its password, as the registration takes it.
  */
 @RegisterForReflection
-public class ManagedUserVM extends UserDTO {
+public class ManagedUserVM extends AdminUserDTO {
+
     public static final int PASSWORD_MIN_LENGTH = 4;
 
-    public static final int PASSWORD_MAX_LENGTH = 100;
+    /** The longest password, in bytes: a hash of BCrypt reads no more. */
+    public static final int PASSWORD_MAX_LENGTH = 72;
+
+    @Size(min = PASSWORD_MIN_LENGTH, max = PASSWORD_MAX_LENGTH)
+    private String password;
 
     public ManagedUserVM() {
         // Empty constructor needed for Jackson.
     }
 
-    @Size(min = PASSWORD_MIN_LENGTH, max = PASSWORD_MAX_LENGTH)
-    public String password;
+    public String getPassword() {
+        return password;
+    }
+
+    public void setPassword(String password) {
+        this.password = password;
+    }
 
     @Override
     public String toString() {

@@ -16,44 +16,47 @@
  See the License for the specific language governing permissions and
  limitations under the License.
 -%>
-package <%=packageName%>.web.rest;
+package <%= packageName %>.web.rest;
 
-import <%=packageName%>.security.jwt.TokenProvider;
+import <%= packageName %>.security.jwt.TokenProvider;
 <%_ if (generateUserManagement) { _%>
-import <%=packageName%>.service.AuthenticationService;
+import <%= packageName %>.service.AuthenticationService;
 <%_ } _%>
-import <%=packageName%>.web.rest.vm.LoginVM;
+import <%= packageName %>.web.rest.errors.UnreadableBodyException;
+import <%= packageName %>.web.rest.vm.LoginVM;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.quarkus.runtime.annotations.RegisterForReflection;
 import io.quarkus.security.AuthenticationFailedException;
-import io.quarkus.security.identity.SecurityIdentity;
 <%_ if (!generateUserManagement) { _%>
 import io.quarkus.security.credential.PasswordCredential;
 import io.quarkus.security.identity.IdentityProviderManager;
 import io.quarkus.security.identity.request.UsernamePasswordAuthenticationRequest;
 <%_ } _%>
-import jakarta.enterprise.context.RequestScoped;
-import jakarta.inject.Inject;
+import io.quarkus.security.identity.SecurityIdentity;
+import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.validation.Valid;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.WebApplicationException;
+import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import java.nio.charset.StandardCharsets;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Controller to authenticate users.
+ * The login of the users: a token for a login and a password.
  */
 @Path("/api")
-@Produces(MediaType.APPLICATION_JSON)
-@Consumes(MediaType.APPLICATION_JSON)
-@RequestScoped
+@ApplicationScoped
 public class UserJWTController {
-    private final Logger log = LoggerFactory.getLogger(UserJWTController.class);
+
+    private static final Logger LOG = LoggerFactory.getLogger(UserJWTController.class);
+
+    /** The longest password a hash of BCrypt reads, in bytes: a longer one never matches. */
+    private static final int PASSWORD_MAX_BYTES = 72;
 
 <%_ if (generateUserManagement) { _%>
     final AuthenticationService authenticationService;
@@ -64,7 +67,6 @@ public class UserJWTController {
 
     final TokenProvider tokenProvider;
 
-    @Inject
 <%_ if (generateUserManagement) { _%>
     public UserJWTController(AuthenticationService authenticationService, TokenProvider tokenProvider) {
         this.authenticationService = authenticationService;
@@ -75,38 +77,42 @@ public class UserJWTController {
         this.tokenProvider = tokenProvider;
     }
 
+    /**
+     * {@code POST /authenticate} : the token of a user, in the body ({@code id_token}) and in the header
+     * {@code Authorization}. An unknown user, a user not activated and a wrong password get the same 401.
+     *
+     * @param loginVM the login and the password.
+     * @return the token.
+     */
     @POST
     @Path("/authenticate")
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Produces(MediaType.APPLICATION_JSON)
     public Response authorize(@Valid LoginVM loginVM) {
+        UnreadableBodyException.required(loginVM);
+        if (loginVM.getPassword().getBytes(StandardCharsets.UTF_8).length > PASSWORD_MAX_BYTES) {
+            throw new AuthenticationFailedException("Invalid credentials");
+        }
         SecurityIdentity identity;
         try {
 <%_ if (generateUserManagement) { _%>
-            identity = authenticationService.authenticate(loginVM.username, loginVM.password);
+            identity = authenticationService.authenticate(loginVM.getUsername(), loginVM.getPassword());
 <%_ } else { _%>
             identity = identityProviderManager.authenticateBlocking(
-                new UsernamePasswordAuthenticationRequest(loginVM.username, new PasswordCredential(loginVM.password.toCharArray()))
+                new UsernamePasswordAuthenticationRequest(loginVM.getUsername(), new PasswordCredential(loginVM.getPassword().toCharArray()))
             );
 <%_ } _%>
-        } catch (SecurityException | WebApplicationException e) {
-            log.debug("Authentication failed for {}", loginVM.username);
-            // The same answer for an unknown user, a user not activated and a wrong password
+        } catch (RuntimeException e) {
+            LOG.debug("Authentication failed for {}", loginVM.getUsername());
             throw new AuthenticationFailedException("Invalid credentials");
         }
-        boolean rememberMe = (loginVM.rememberMe == null) ? false : loginVM.rememberMe;
-        String jwt = tokenProvider.createToken(identity, rememberMe);
-        return Response.ok().entity(new JWTToken(jwt)).header("Authorization", "Bearer " + jwt).build();
+        String jwt = tokenProvider.createToken(identity, Boolean.TRUE.equals(loginVM.isRememberMe()));
+        return Response.ok(new JWTToken(jwt)).header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt).build();
     }
 
     /**
-     * Object to return as body in JWT Authentication.
+     * The token of a login.
      */
     @RegisterForReflection
-    public static class JWTToken {
-        @JsonProperty("id_token")
-        public String idToken;
-
-        JWTToken(String idToken) {
-            this.idToken = idToken;
-        }
-    }
+    public record JWTToken(@JsonProperty("id_token") String idToken) {}
 }

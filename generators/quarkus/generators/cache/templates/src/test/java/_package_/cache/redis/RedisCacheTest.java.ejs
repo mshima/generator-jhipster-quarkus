@@ -52,7 +52,7 @@ class RedisCacheTest {
 
     private Foo foo(String name){
         Foo foo = new Foo();
-        foo.name = name == null ? "bar" : name;
+        foo.setName(name == null ? "bar" : name);
         foo.age = 42;
 
         return foo;
@@ -73,25 +73,25 @@ class RedisCacheTest {
     void should_StoreAFooShouldContainsTheObjectInCache() {
         Foo foo = foo();
 
-        fooRedisCache.set(foo.name, foo);
-        Optional<Foo> fooInCache = fooRedisCache.get(foo.name, null);
+        fooRedisCache.set(foo.getName(), foo);
+        Optional<Foo> fooInCache = fooRedisCache.get(foo.getName(), null);
 
         assertThat(fooInCache).containsInstanceOf(Foo.class);
-        assertThat(fooInCache.get().name).isEqualTo(foo.name);
+        assertThat(fooInCache.get().name).isEqualTo(foo.getName());
         assertThat(fooInCache.get().age).isEqualTo(foo.age);
     }
 
     @Test
     void should_StoreAFooAndEvictItLetTheCacheEmpty() {
         Foo foo = foo();
-        String fooKey = fooRedisCache.generateKey(foo.name);
+        String fooKey = fooRedisCache.generateKey(foo.getName());
 
-        fooRedisCache.set(foo.name, foo);
+        fooRedisCache.set(foo.getName(), foo);
         List<String> keysAfterSet = fooRedisCache.keys();
         assertThat(keysAfterSet).contains(fooKey);
 
-        fooRedisCache.evict(foo.name);
-        Optional<Foo> fooInCache = fooRedisCache.get(foo.name, null);
+        fooRedisCache.evict(foo.getName());
+        Optional<Foo> fooInCache = fooRedisCache.get(foo.getName(), null);
         List<String> keysAfterEvict = fooRedisCache.keys();
 
         assertThat(fooInCache).isEmpty();
@@ -101,10 +101,10 @@ class RedisCacheTest {
     @Test
     void should_InsertTwiceAnFooShouldContainOnlyOneKey() {
         Foo foo = foo();
-        String fooKey = fooRedisCache.generateKey(foo.name);
+        String fooKey = fooRedisCache.generateKey(foo.getName());
 
-        fooRedisCache.set(foo.name, foo);
-        fooRedisCache.set(foo.name, foo);
+        fooRedisCache.set(foo.getName(), foo);
+        fooRedisCache.set(foo.getName(), foo);
         List<String> keysAfterSet = fooRedisCache.keys();
 
         assertThat(keysAfterSet).hasSize(1).contains(fooKey);
@@ -114,11 +114,11 @@ class RedisCacheTest {
     void should_InsertTwiceTwoFoosShouldContainTwoDifferentKeys() {
         Foo foo1 = foo();
         Foo foo2 = foo("otherBar");
-        String foo1Key = fooRedisCache.generateKey(foo1.name);
-        String foo2Key = fooRedisCache.generateKey(foo2.name);
+        String foo1Key = fooRedisCache.generateKey(foo1.getName());
+        String foo2Key = fooRedisCache.generateKey(foo2.getName());
 
-        fooRedisCache.set(foo1.name, foo1);
-        fooRedisCache.set(foo2.name, foo2);
+        fooRedisCache.set(foo1.getName(), foo1);
+        fooRedisCache.set(foo2.getName(), foo2);
         List<String> keysAfterSet = fooRedisCache.keys();
 
         assertThat(keysAfterSet).hasSize(2).containsAll(Arrays.asList(foo1Key, foo2Key));
@@ -129,8 +129,8 @@ class RedisCacheTest {
         Foo foo1 = foo();
         Foo foo2 = foo("otherBar");
 
-        fooRedisCache.set(foo1.name, foo1);
-        fooRedisCache.set(foo2.name, foo2);
+        fooRedisCache.set(foo1.getName(), foo1);
+        fooRedisCache.set(foo2.getName(), foo2);
         List<String> keysAfterSet = fooRedisCache.keys();
 
         assertThat(keysAfterSet).hasSize(2);
@@ -212,14 +212,14 @@ class RedisCacheTest {
     void should_StoreTwoDifferentReturnOneByCacheType() {
         Foo foo = foo();
         User user = new User();
-        user.login = "johnDoe";
+        user.setLogin("johnDoe");
 
-        fooRedisCache.set(foo.name, foo);
-        userRedisCache.set(user.login, user);
+        fooRedisCache.set(foo.getName(), foo);
+        userRedisCache.set(user.getLogin(), user);
         List<String> fooKeysAfterSet = fooRedisCache.keys();
         List<String> userKeysAfterSet = userRedisCache.keys();
 
-        assertThat(fooKeysAfterSet).hasSize(1).contains(fooRedisCache.generateKey(foo.name));
-        assertThat(userKeysAfterSet).hasSize(1).contains(userRedisCache.generateKey(user.login));
+        assertThat(fooKeysAfterSet).hasSize(1).contains(fooRedisCache.generateKey(foo.getName()));
+        assertThat(userKeysAfterSet).hasSize(1).contains(userRedisCache.generateKey(user.getLogin()));
     }
 }

@@ -66,18 +66,18 @@ class AccountResourceIT extends IntegrationTestBase {
         registerAndActivateUser(user);
 
         given()
-            .header(HttpHeaders.AUTHORIZATION, "Bearer " + authenticateUser(user.login, user.password))
+            .header(HttpHeaders.AUTHORIZATION, "Bearer " + authenticateUser(user.getLogin(), user.getPassword()))
             .when()
             .get("/account")
             .then()
             .statusCode(OK.getStatusCode())
             .contentType(APPLICATION_JSON)
-            .body("login", is(user.login))
-            .body("firstName", is(user.firstName))
-            .body("lastName", is(user.lastName))
-            .body("email", is(user.email))
-            .body("imageUrl", is(user.imageUrl))
-            .body("langKey", is(user.langKey))
+            .body("login", is(user.getLogin()))
+            .body("firstName", is(user.getFirstName()))
+            .body("lastName", is(user.getLastName()))
+            .body("email", is(user.getEmail()))
+            .body("imageUrl", is(user.getImageUrl()))
+            .body("langKey", is(user.getLangKey()))
             .body("authorities", hasItems(AuthoritiesConstants.USER));
     }
 

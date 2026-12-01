@@ -16,114 +16,75 @@
  See the License for the specific language governing permissions and
  limitations under the License.
 -%>
-package <%=packageName%>.security.jwt;
+package <%= packageName %>.security.jwt;
 
-import <%=packageName%>.config.JHipsterProperties;
+import <%= packageName %>.config.JHipsterProperties;
 import io.quarkus.security.identity.SecurityIdentity;
-import java.io.InputStream;
-import java.nio.charset.Charset;
-import java.security.Key;
-import java.security.KeyFactory;
-import java.security.PrivateKey;
-import java.security.spec.PKCS8EncodedKeySpec;
-import java.util.Base64;
-import java.util.Date;
-import java.util.UUID;
-import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.ApplicationScoped;
-import jakarta.inject.Inject;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.TreeSet;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.SecretKeySpec;
 import org.jose4j.jws.AlgorithmIdentifiers;
 import org.jose4j.jws.JsonWebSignature;
 import org.jose4j.jwt.JwtClaims;
 import org.jose4j.jwt.NumericDate;
 import org.jose4j.lang.JoseException;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
+/**
+ * Issues the tokens of the application: HS512, signed with the secret
+ * {@code jhipster.security.authentication.jwt.base64-secret} (in base64), with the claims {@code sub} (the login),
+ * {@code auth} (the authorities, separated by a space), {@code iat} and {@code exp}. The same secret verifies them,
+ * so a token of another application of the stack signed with it is accepted too.
+ */
 @ApplicationScoped
 public class TokenProvider {
-    private final Logger log = LoggerFactory.getLogger(TokenProvider.class);
 
-    private static final String AUTHORITIES_KEY = "auth"; // Claim JHiptser front-end uses
-    public static final String GROUPS_KEY = "groups"; // Default claim for MP-JWT
+    /** The claim of the authorities, which the clients read. */
+    public static final String AUTHORITIES_KEY = "auth";
 
-    private final Key key;
+    private final SecretKey key;
 
-    private final String issuer;
+    private final long tokenValidityInSeconds;
 
-    private final long tokenValidityInMilliseconds;
+    private final long tokenValidityInSecondsForRememberMe;
 
-    private final long tokenValidityInMillisecondsForRememberMe;
-
-    @Inject
-    public TokenProvider(JHipsterProperties jHipsterProperties)
-        throws Exception {
-        this.key = readPrivateKey(jHipsterProperties.security().authentication().jwt().privateKey().location());
-        this.issuer = jHipsterProperties.security().authentication().jwt().issuer();
-        this.tokenValidityInMilliseconds = jHipsterProperties.security().authentication().jwt().tokenValidityInSeconds() * 1000;
-        this.tokenValidityInMillisecondsForRememberMe =
-            jHipsterProperties.security().authentication().jwt().tokenValidityInSecondsForRememberMe() * 1000;
+    public TokenProvider(JHipsterProperties jHipsterProperties) {
+        JHipsterProperties.Security.Authentication.Jwt jwt = jHipsterProperties.security().authentication().jwt();
+        this.key = secretKey(jwt.base64Secret());
+        this.tokenValidityInSeconds = jwt.tokenValidityInSeconds();
+        this.tokenValidityInSecondsForRememberMe = jwt.tokenValidityInSecondsForRememberMe();
     }
 
-    @PostConstruct
-    void init() throws Exception {}
+    /**
+     * The key of the signature, from the secret in base64.
+     *
+     * @param base64Secret the secret, in base64.
+     * @return the key of HMAC-SHA512.
+     */
+    public static SecretKey secretKey(String base64Secret) {
+        return new SecretKeySpec(Base64.getDecoder().decode(base64Secret.trim()), "HmacSHA512");
+    }
 
     public String createToken(SecurityIdentity identity, boolean rememberMe) {
-        String authorities = String.join(", ", identity.getRoles());
-        long now = (new Date()).getTime();
-        Date validity;
-        if (rememberMe) {
-            validity = new Date(now + tokenValidityInMillisecondsForRememberMe);
-        } else {
-            validity = new Date(now + tokenValidityInMilliseconds);
-        }
+        Instant now = Instant.now();
+        long validity = rememberMe ? tokenValidityInSecondsForRememberMe : tokenValidityInSeconds;
 
         JwtClaims claims = new JwtClaims();
         claims.setSubject(identity.getPrincipal().getName());
-        claims.setClaim(AUTHORITIES_KEY, authorities);
-        claims.setClaim(GROUPS_KEY, identity.getRoles());
-        claims.setIssuedAt(NumericDate.fromMilliseconds(now));
-        claims.setIssuer(this.issuer);
-        claims.setExpirationTime(NumericDate.fromMilliseconds(validity.getTime()));
+        claims.setClaim(AUTHORITIES_KEY, String.join(" ", new TreeSet<>(identity.getRoles())));
+        claims.setIssuedAt(NumericDate.fromSeconds(now.getEpochSecond()));
+        claims.setExpirationTime(NumericDate.fromSeconds(now.getEpochSecond() + validity));
 
         JsonWebSignature jws = new JsonWebSignature();
         jws.setPayload(claims.toJson());
         jws.setKey(key);
-        jws.setKeyIdHeaderValue(UUID.randomUUID().toString());
-        jws.setHeader("typ", "JWT");
-        jws.setAlgorithmHeaderValue(AlgorithmIdentifiers.RSA_USING_SHA256);
+        jws.setAlgorithmHeaderValue(AlgorithmIdentifiers.HMAC_SHA512);
         try {
             return jws.getCompactSerialization();
         } catch (JoseException e) {
-            throw new RuntimeException(e);
+            throw new IllegalStateException("The token could not be signed", e);
         }
-    }
-
-    public static PrivateKey readPrivateKey(final String pemResName) throws Exception {
-        InputStream contentIS = TokenProvider.class.getResourceAsStream(pemResName);
-        byte[] tmp = new byte[4096];
-        int length = contentIS.read(tmp);
-        return decodePrivateKey(new String(tmp, 0, length, Charset.forName("UTF-8")));
-    }
-
-    public static PrivateKey decodePrivateKey(final String pemEncoded) throws Exception {
-        byte[] encodedBytes = toEncodedBytes(pemEncoded);
-
-        PKCS8EncodedKeySpec keySpec = new PKCS8EncodedKeySpec(encodedBytes);
-        KeyFactory kf = KeyFactory.getInstance("RSA");
-        return kf.generatePrivate(keySpec);
-    }
-
-    private static byte[] toEncodedBytes(final String pemEncoded) {
-        final String normalizedPem = removeBeginEnd(pemEncoded);
-        return Base64.getDecoder().decode(normalizedPem);
-    }
-
-    private static String removeBeginEnd(String pem) {
-        pem = pem.replaceAll("-----BEGIN (.*)-----", "");
-        pem = pem.replaceAll("-----END (.*)----", "");
-        pem = pem.replaceAll("\r\n", "");
-        pem = pem.replaceAll("\n", "");
-        return pem.trim();
     }
 }

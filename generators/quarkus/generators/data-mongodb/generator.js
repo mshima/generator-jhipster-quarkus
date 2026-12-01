@@ -58,7 +58,7 @@ export default class extends BaseApplicationGenerator {
                             templates: ['config/JavaTypesCodecProvider.java', 'service/IdGenerator.java', 'service/StringIdGenerator.java'],
                         }),
                         javaMainPackageTemplatesBlock({
-                            condition: ctx => ctx.databaseTypeMongodb && (ctx.generateUserManagement || ctx.authenticationTypeOauth2),
+                            condition: ctx => ctx.databaseTypeMongodb && ctx.generateBuiltInAuthorityEntity,
                             templates: [
                                 'config/dbmigrations/InitialSetupMigration.java',
                                 'config/dbmigrations/ChangeUnitsList.java',

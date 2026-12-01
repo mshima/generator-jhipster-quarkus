@@ -16,46 +16,125 @@
  See the License for the specific language governing permissions and
  limitations under the License.
 -%>
-package <%=packageName%>.web.rest;
+package <%= packageName %>.web.rest;
 
-import <%=packageName%>.security.AuthoritiesConstants;
-import <%=packageName%>.service.UserService;
-
+import <%= packageName %>.domain.Authority;
+import <%= packageName %>.repository.AuthorityRepository;
+import <%= packageName %>.security.AuthoritiesConstants;
+import <%= packageName %>.web.rest.errors.BadRequestAlertException;
+import <%= packageName %>.web.rest.errors.UnreadableBodyException;
+import <%= packageName %>.web.util.HeaderUtil;
+import <%= packageName %>.web.util.RequestIds;
+import <%= packageName %>.web.util.ResponseUtil;
 import jakarta.annotation.security.RolesAllowed;
-import jakarta.enterprise.context.RequestScoped;
-import jakarta.inject.Inject;
-import jakarta.ws.rs.Consumes;
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.Produces;
+import jakarta.enterprise.context.ApplicationScoped;
+<%_ if (databaseTypeSql) { _%>
+import jakarta.transaction.Transactional;
+<%_ } _%>
+import jakarta.validation.Valid;
+import jakarta.ws.rs.*;
+import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
 import java.util.List;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
-* REST controller to manage authorities.
-*/
-@Path("/api")
-@Produces(MediaType.APPLICATION_JSON)
-@Consumes(MediaType.APPLICATION_JSON)
-@RequestScoped
+ * The authorities, for the administration.
+ */
+@Path("/api/authorities")
+@ApplicationScoped
+@RolesAllowed(AuthoritiesConstants.ADMIN)
 public class AuthorityResource {
 
-    final UserService userService;
+    private static final Logger LOG = LoggerFactory.getLogger(AuthorityResource.class);
 
-    @Inject
-    public AuthorityResource(UserService userService) {
-        this.userService = userService;
+    private static final String ENTITY_NAME = "adminAuthority";
+
+    @ConfigProperty(name = "application.name")
+    String applicationName;
+
+    private final AuthorityRepository authorityRepository;
+
+    public AuthorityResource(AuthorityRepository authorityRepository) {
+        this.authorityRepository = authorityRepository;
     }
 
     /**
-     * Gets a list of all roles.
+     * {@code POST /authorities} : creates an authority.
      *
-     * @return a string list of all roles.
+     * @param authority the authority.
+     * @return {@code 201 (Created)} with the authority.
+     * @throws BadRequestAlertException {@code 400 (Bad Request)} if the authority exists.
+     */
+    @POST
+<%_ if (databaseTypeSql) { _%>
+    @Transactional
+<%_ } _%>
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response createAuthority(@Valid Authority authority) {
+        LOG.debug("REST request to save Authority : {}", authority);
+        UnreadableBodyException.required(authority);
+        if (authorityRepository.existsById(authority.getName())) {
+            throw new BadRequestAlertException("authority already exists", ENTITY_NAME, "idexists");
+        }
+        authorityRepository.persist(authority);
+        Response.ResponseBuilder response = Response.status(Response.Status.CREATED)
+            .header(HttpHeaders.LOCATION, RequestIds.location("/api/authorities", authority.getName()))
+            .entity(authority);
+        HeaderUtil.createEntityCreationAlert(applicationName, true, ENTITY_NAME, authority.getName()).forEach(response::header);
+        return response.build();
+    }
+
+    /**
+     * {@code GET /authorities} : the authorities.
+     *
+     * @return {@code 200 (OK)} with the authorities.
      */
     @GET
-    @Path("/authorities")
-    @RolesAllowed(AuthoritiesConstants.ADMIN)
-    public List<String> getAuthorities() {
-        return userService.getAuthorities();
+    @Produces(MediaType.APPLICATION_JSON)
+    public List<Authority> getAllAuthorities() {
+        LOG.debug("REST request to get all Authorities");
+        return authorityRepository.listAll();
+    }
+
+    /**
+     * {@code GET /authorities/{id}} : an authority.
+     *
+     * @param id the name of the authority.
+     * @return {@code 200 (OK)} with the authority, or {@code 404 (Not Found)}.
+     */
+    @GET
+    @Path("/{id}")
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response getAuthority(@PathParam("id") String id) {
+        LOG.debug("REST request to get Authority : {}", id);
+        return ResponseUtil.wrapOrNotFound(authorityRepository.findByIdOptional(id));
+    }
+
+    /**
+     * {@code DELETE /authorities/{id}} : deletes an authority; a name no authority has is deleted too.
+     *
+     * @param id the name of the authority.
+     * @return {@code 204 (No Content)}.
+     */
+    @DELETE
+    @Path("/{id}")
+<%_ if (databaseTypeSql) { _%>
+    @Transactional
+<%_ } _%>
+    public Response deleteAuthority(@PathParam("id") String id) {
+        LOG.debug("REST request to delete Authority : {}", id);
+        authorityRepository.deleteById(id);
+<%_ if (databaseTypeSql) { _%>
+        // A user that has it refuses the delete now, not after the answer
+        authorityRepository.flush();
+<%_ } _%>
+        Response.ResponseBuilder response = Response.noContent();
+        HeaderUtil.createEntityDeletionAlert(applicationName, true, ENTITY_NAME, id).forEach(response::header);
+        return response.build();
     }
 }

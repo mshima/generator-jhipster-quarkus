@@ -35,7 +35,7 @@ import <%=packageName%>.TestUtil;
 import <%=packageName%>.domain.Authority;
 import <%=packageName%>.domain.User;
 import <%=packageName%>.security.AuthoritiesConstants;
-import <%=packageName%>.service.dto.UserDTO;
+import <%=packageName%>.service.dto.AdminUserDTO;
 import <%=packageName%>.service.mapper.UserMapper;
 import <%=packageName%>.web.rest.vm.ManagedUserVM;
 <%_ if (databaseType === 'sql') { _%>
@@ -95,7 +95,7 @@ public class UserResourceTest {
     String databaseName;
 <%_ } _%>
 
-    @ConfigProperty(name = "application.name")
+    @ConfigProperty(name = "application.getName()")
     String applicationName;
 
     @BeforeAll
@@ -132,15 +132,15 @@ public class UserResourceTest {
     @BeforeEach
     public void initTest() {
         managedUserVM = new ManagedUserVM();
-        managedUserVM.login = DEFAULT_LOGIN;
-        managedUserVM.password = DEFAULT_PASSWORD;
-        managedUserVM.firstName = DEFAULT_FIRSTNAME;
-        managedUserVM.lastName = DEFAULT_LASTNAME;
-        managedUserVM.email = DEFAULT_EMAIL;
-        managedUserVM.activated = true;
-        managedUserVM.imageUrl = DEFAULT_IMAGEURL;
-        managedUserVM.langKey = DEFAULT_LANGKEY;
-        managedUserVM.authorities = Set.of(AuthoritiesConstants.USER);
+        managedUserVM.setLogin(DEFAULT_LOGIN);
+        managedUserVM.setPassword(DEFAULT_PASSWORD);
+        managedUserVM.setFirstName(DEFAULT_FIRSTNAME);
+        managedUserVM.setLastName(DEFAULT_LASTNAME);
+        managedUserVM.setEmail(DEFAULT_EMAIL);
+        managedUserVM.setActivated(true);
+        managedUserVM.setImageUrl(DEFAULT_IMAGEURL);
+        managedUserVM.setLangKey(DEFAULT_LANGKEY);
+        managedUserVM.setAuthorities(Set.of(AuthoritiesConstants.USER));
     }
 
     @Test
@@ -153,19 +153,19 @@ public class UserResourceTest {
             .then()
             .statusCode(CREATED.getStatusCode());
 
-        var testUser = authenticatedRequest().get("/api/admin/users/{login}", managedUserVM.login).then().extract().body().as(User.class);
+        var testUser = authenticatedRequest().get("/api/admin/users/{login}", managedUserVM.getLogin()).then().extract().body().as(User.class);
         // Validate the User in the database
-        assertThat(testUser.login).isEqualTo(DEFAULT_LOGIN);
-        assertThat(testUser.firstName).isEqualTo(DEFAULT_FIRSTNAME);
-        assertThat(testUser.lastName).isEqualTo(DEFAULT_LASTNAME);
-        assertThat(testUser.email).isEqualTo(DEFAULT_EMAIL);
-        assertThat(testUser.imageUrl).isEqualTo(DEFAULT_IMAGEURL);
-        assertThat(testUser.langKey).isEqualTo(DEFAULT_LANGKEY);
+        assertThat(testUser.getLogin()).isEqualTo(DEFAULT_LOGIN);
+        assertThat(testUser.getFirstName()).isEqualTo(DEFAULT_FIRSTNAME);
+        assertThat(testUser.getLastName()).isEqualTo(DEFAULT_LASTNAME);
+        assertThat(testUser.getEmail()).isEqualTo(DEFAULT_EMAIL);
+        assertThat(testUser.getImageUrl()).isEqualTo(DEFAULT_IMAGEURL);
+        assertThat(testUser.getLangKey()).isEqualTo(DEFAULT_LANGKEY);
     }
 
     @Test
     public void createUserWithExistingId() {
-        managedUserVM.id = <% if (databaseType === 'mongodb') { %>"1"<% } else { %>1l<% }%>;
+        managedUserVM.setId(<% if (databaseType === 'mongodb') { %>"1"<% } else { %>1l<% }%>);
         // An entity with an existing ID cannot be created, so this API call must fail
         authenticatedRequest()
             .body(managedUserVM)
@@ -198,15 +198,15 @@ public class UserResourceTest {
             .statusCode(CREATED.getStatusCode());
 
         var otherManagedUserVM = new ManagedUserVM();
-        otherManagedUserVM.login = DEFAULT_LOGIN; // this login should already be used
-        otherManagedUserVM.password = DEFAULT_PASSWORD;
-        otherManagedUserVM.firstName = DEFAULT_FIRSTNAME;
-        otherManagedUserVM.lastName = DEFAULT_LASTNAME;
-        otherManagedUserVM.email = "anothermail@localhost";
-        otherManagedUserVM.activated = true;
-        otherManagedUserVM.imageUrl = DEFAULT_IMAGEURL;
-        otherManagedUserVM.langKey = DEFAULT_LANGKEY;
-        otherManagedUserVM.authorities = Set.of(AuthoritiesConstants.USER);
+        otherManagedUserVM.setLogin(DEFAULT_LOGIN); // this login should already be used
+        otherManagedUserVM.setPassword(DEFAULT_PASSWORD);
+        otherManagedUserVM.setFirstName(DEFAULT_FIRSTNAME);
+        otherManagedUserVM.setLastName(DEFAULT_LASTNAME);
+        otherManagedUserVM.setEmail("anothermail@localhost");
+        otherManagedUserVM.setActivated(true);
+        otherManagedUserVM.setImageUrl(DEFAULT_IMAGEURL);
+        otherManagedUserVM.setLangKey(DEFAULT_LANGKEY);
+        otherManagedUserVM.setAuthorities(Set.of(AuthoritiesConstants.USER));
 
         // Create the User
         authenticatedRequest()
@@ -235,15 +235,15 @@ public class UserResourceTest {
             .statusCode(CREATED.getStatusCode());
 
         var otherManagedUserVM = new ManagedUserVM();
-        otherManagedUserVM.login = "anotherlogin";
-        otherManagedUserVM.password = DEFAULT_PASSWORD;
-        otherManagedUserVM.firstName = DEFAULT_FIRSTNAME;
-        otherManagedUserVM.lastName = DEFAULT_LASTNAME;
-        otherManagedUserVM.email = DEFAULT_EMAIL; // this email should already be used
-        otherManagedUserVM.activated = true;
-        otherManagedUserVM.imageUrl = DEFAULT_IMAGEURL;
-        otherManagedUserVM.langKey = DEFAULT_LANGKEY;
-        otherManagedUserVM.authorities = Set.of(AuthoritiesConstants.USER);
+        otherManagedUserVM.setLogin("anotherlogin");
+        otherManagedUserVM.setPassword(DEFAULT_PASSWORD);
+        otherManagedUserVM.setFirstName(DEFAULT_FIRSTNAME);
+        otherManagedUserVM.setLastName(DEFAULT_LASTNAME);
+        otherManagedUserVM.setEmail(DEFAULT_EMAIL); // this email should already be used
+        otherManagedUserVM.setActivated(true);
+        otherManagedUserVM.setImageUrl(DEFAULT_IMAGEURL);
+        otherManagedUserVM.setLangKey(DEFAULT_LANGKEY);
+        otherManagedUserVM.setAuthorities(Set.of(AuthoritiesConstants.USER));
 
         // Create the User
         authenticatedRequest()
@@ -297,11 +297,11 @@ public class UserResourceTest {
 
         // Get the user
         authenticatedRequest()
-            .get("/api/admin/users/{login}", managedUserVM.login)
+            .get("/api/admin/users/{login}", managedUserVM.getLogin())
             .then()
             .statusCode(OK.getStatusCode())
             .contentType(APPLICATION_JSON)
-            .body("login", is(managedUserVM.login))
+            .body("login", is(managedUserVM.getLogin()))
             .body("firstName", is(DEFAULT_FIRSTNAME))
             .body("lastName", is(DEFAULT_LASTNAME))
             .body("email", is(DEFAULT_EMAIL))
@@ -326,23 +326,23 @@ public class UserResourceTest {
             .statusCode(CREATED.getStatusCode());
 
         // Update the user
-        var updatedUser = authenticatedRequest().get("/api/admin/users/{login}", managedUserVM.login).then().extract().body().as(User.class);
+        var updatedUser = authenticatedRequest().get("/api/admin/users/{login}", managedUserVM.getLogin()).then().extract().body().as(User.class);
 
         ManagedUserVM updatedManagedUserVM = new ManagedUserVM();
-        updatedManagedUserVM.id = updatedUser.id;
-        updatedManagedUserVM.login = updatedUser.login;
-        updatedManagedUserVM.password = UPDATED_PASSWORD;
-        updatedManagedUserVM.firstName = UPDATED_FIRSTNAME;
-        updatedManagedUserVM.lastName = UPDATED_LASTNAME;
-        updatedManagedUserVM.email = UPDATED_EMAIL;
-        updatedManagedUserVM.activated = updatedUser.activated;
-        updatedManagedUserVM.imageUrl = UPDATED_IMAGEURL;
-        updatedManagedUserVM.langKey = UPDATED_LANGKEY;
-        updatedManagedUserVM.createdBy = updatedUser.createdBy;
-        updatedManagedUserVM.createdDate = updatedUser.createdDate;
-        updatedManagedUserVM.lastModifiedBy = updatedUser.lastModifiedBy;
-        updatedManagedUserVM.lastModifiedDate = updatedUser.lastModifiedDate;
-        updatedManagedUserVM.authorities = Set.of(AuthoritiesConstants.USER);
+        updatedManagedUserVM.setId(updatedUser.getId());
+        updatedManagedUserVM.setLogin(updatedUser.getLogin());
+        updatedManagedUserVM.setPassword(UPDATED_PASSWORD);
+        updatedManagedUserVM.setFirstName(UPDATED_FIRSTNAME);
+        updatedManagedUserVM.setLastName(UPDATED_LASTNAME);
+        updatedManagedUserVM.setEmail(UPDATED_EMAIL);
+        updatedManagedUserVM.setActivated(updatedUser.isActivated());
+        updatedManagedUserVM.setImageUrl(UPDATED_IMAGEURL);
+        updatedManagedUserVM.setLangKey(UPDATED_LANGKEY);
+        updatedManagedUserVM.setCreatedBy(updatedUser.getCreatedBy());
+        updatedManagedUserVM.setCreatedDate(updatedUser.getCreatedDate());
+        updatedManagedUserVM.setLastModifiedBy(updatedUser.getLastModifiedBy());
+        updatedManagedUserVM.setLastModifiedDate(updatedUser.getLastModifiedDate());
+        updatedManagedUserVM.setAuthorities(Set.of(AuthoritiesConstants.USER));
 
         // Update the User
         authenticatedRequest()
@@ -352,13 +352,13 @@ public class UserResourceTest {
             .then()
             .statusCode(OK.getStatusCode());
 
-        User testUser = authenticatedRequest().get("/api/admin/users/{login}", managedUserVM.login).then().extract().body().as(User.class);
+        User testUser = authenticatedRequest().get("/api/admin/users/{login}", managedUserVM.getLogin()).then().extract().body().as(User.class);
 
-        assertThat(testUser.firstName).isEqualTo(UPDATED_FIRSTNAME);
-        assertThat(testUser.lastName).isEqualTo(UPDATED_LASTNAME);
-        assertThat(testUser.email).isEqualTo(UPDATED_EMAIL);
-        assertThat(testUser.imageUrl).isEqualTo(UPDATED_IMAGEURL);
-        assertThat(testUser.langKey).isEqualTo(UPDATED_LANGKEY);
+        assertThat(testUser.getFirstName()).isEqualTo(UPDATED_FIRSTNAME);
+        assertThat(testUser.getLastName()).isEqualTo(UPDATED_LASTNAME);
+        assertThat(testUser.getEmail()).isEqualTo(UPDATED_EMAIL);
+        assertThat(testUser.getImageUrl()).isEqualTo(UPDATED_IMAGEURL);
+        assertThat(testUser.getLangKey()).isEqualTo(UPDATED_LANGKEY);
     }
 
     @Test
@@ -371,23 +371,23 @@ public class UserResourceTest {
             .statusCode(CREATED.getStatusCode());
 
         // Update the user
-        var updatedUser = authenticatedRequest().get("/api/admin/users/{login}", managedUserVM.login).then().extract().body().as(User.class);
+        var updatedUser = authenticatedRequest().get("/api/admin/users/{login}", managedUserVM.getLogin()).then().extract().body().as(User.class);
 
         ManagedUserVM updatedManagedUserVM = new ManagedUserVM();
-        updatedManagedUserVM.id = updatedUser.id;
-        updatedManagedUserVM.login = UPDATED_LOGIN;
-        updatedManagedUserVM.password = UPDATED_PASSWORD;
-        updatedManagedUserVM.firstName = UPDATED_FIRSTNAME;
-        updatedManagedUserVM.lastName = UPDATED_LASTNAME;
-        updatedManagedUserVM.email = UPDATED_EMAIL;
-        updatedManagedUserVM.activated = updatedUser.activated;
-        updatedManagedUserVM.imageUrl = UPDATED_IMAGEURL;
-        updatedManagedUserVM.langKey = UPDATED_LANGKEY;
-        updatedManagedUserVM.createdBy = updatedUser.createdBy;
-        updatedManagedUserVM.createdDate = updatedUser.createdDate;
-        updatedManagedUserVM.lastModifiedBy = updatedUser.lastModifiedBy;
-        updatedManagedUserVM.lastModifiedDate = updatedUser.lastModifiedDate;
-        updatedManagedUserVM.authorities = Set.of(AuthoritiesConstants.USER);
+        updatedManagedUserVM.setId(updatedUser.getId());
+        updatedManagedUserVM.setLogin(UPDATED_LOGIN);
+        updatedManagedUserVM.setPassword(UPDATED_PASSWORD);
+        updatedManagedUserVM.setFirstName(UPDATED_FIRSTNAME);
+        updatedManagedUserVM.setLastName(UPDATED_LASTNAME);
+        updatedManagedUserVM.setEmail(UPDATED_EMAIL);
+        updatedManagedUserVM.setActivated(updatedUser.isActivated());
+        updatedManagedUserVM.setImageUrl(UPDATED_IMAGEURL);
+        updatedManagedUserVM.setLangKey(UPDATED_LANGKEY);
+        updatedManagedUserVM.setCreatedBy(updatedUser.getCreatedBy());
+        updatedManagedUserVM.setCreatedDate(updatedUser.getCreatedDate());
+        updatedManagedUserVM.setLastModifiedBy(updatedUser.getLastModifiedBy());
+        updatedManagedUserVM.setLastModifiedDate(updatedUser.getLastModifiedDate());
+        updatedManagedUserVM.setAuthorities(Set.of(AuthoritiesConstants.USER));
 
         // Update the User
         authenticatedRequest()
@@ -398,14 +398,14 @@ public class UserResourceTest {
             .statusCode(OK.getStatusCode());
 
         // Validate the User in the database
-        var testUser = authenticatedRequest().get("/api/admin/users/{login}", updatedManagedUserVM.login).then().extract().body().as(User.class);
+        var testUser = authenticatedRequest().get("/api/admin/users/{login}", updatedManagedUserVM.getLogin()).then().extract().body().as(User.class);
 
-        assertThat(testUser.login).isEqualTo(UPDATED_LOGIN);
-        assertThat(testUser.firstName).isEqualTo(UPDATED_FIRSTNAME);
-        assertThat(testUser.lastName).isEqualTo(UPDATED_LASTNAME);
-        assertThat(testUser.email).isEqualTo(UPDATED_EMAIL);
-        assertThat(testUser.imageUrl).isEqualTo(UPDATED_IMAGEURL);
-        assertThat(testUser.langKey).isEqualTo(UPDATED_LANGKEY);
+        assertThat(testUser.getLogin()).isEqualTo(UPDATED_LOGIN);
+        assertThat(testUser.getFirstName()).isEqualTo(UPDATED_FIRSTNAME);
+        assertThat(testUser.getLastName()).isEqualTo(UPDATED_LASTNAME);
+        assertThat(testUser.getEmail()).isEqualTo(UPDATED_EMAIL);
+        assertThat(testUser.getImageUrl()).isEqualTo(UPDATED_IMAGEURL);
+        assertThat(testUser.getLangKey()).isEqualTo(UPDATED_LANGKEY);
     }
 
     @Test
@@ -421,14 +421,14 @@ public class UserResourceTest {
             .statusCode(CREATED.getStatusCode());
 
         var otherManagedUserVM = new ManagedUserVM();
-        otherManagedUserVM.login = "jhipster";
-        otherManagedUserVM.password = RandomStringUtils.random(60);
-        otherManagedUserVM.activated = true;
-        otherManagedUserVM.email = "jhipster@localhost";
-        otherManagedUserVM.firstName = "java";
-        otherManagedUserVM.lastName = "hipster";
-        otherManagedUserVM.imageUrl = "";
-        otherManagedUserVM.langKey = "en";
+        otherManagedUserVM.setLogin("jhipster");
+        otherManagedUserVM.setPassword(RandomStringUtils.random(60));
+        otherManagedUserVM.setActivated(true);
+        otherManagedUserVM.setEmail("jhipster@localhost");
+        otherManagedUserVM.setFirstName("java");
+        otherManagedUserVM.setLastName("hipster");
+        otherManagedUserVM.setImageUrl("");
+        otherManagedUserVM.setLangKey("en");
 
         authenticatedRequest()
             .body(otherManagedUserVM)
@@ -438,23 +438,23 @@ public class UserResourceTest {
             .statusCode(CREATED.getStatusCode());
 
         // Update the user
-        var updatedUser = authenticatedRequest().get("/api/admin/users/{login}", managedUserVM.login).then().extract().body().as(User.class);
+        var updatedUser = authenticatedRequest().get("/api/admin/users/{login}", managedUserVM.getLogin()).then().extract().body().as(User.class);
 
         var updatedManagedUserVM = new ManagedUserVM();
-        updatedManagedUserVM.id = updatedUser.id;
-        updatedManagedUserVM.login = updatedUser.login;
-        updatedManagedUserVM.password = updatedUser.password;
-        updatedManagedUserVM.firstName = updatedUser.firstName;
-        updatedManagedUserVM.lastName = updatedUser.lastName;
-        updatedManagedUserVM.email = otherManagedUserVM.email; // this email should already be used by anotherManagedUserVM
-        updatedManagedUserVM.activated = updatedUser.activated;
-        updatedManagedUserVM.imageUrl = updatedUser.imageUrl;
-        updatedManagedUserVM.langKey = updatedUser.langKey;
-        updatedManagedUserVM.createdBy = updatedUser.createdBy;
-        updatedManagedUserVM.createdDate = updatedUser.createdDate;
-        updatedManagedUserVM.lastModifiedBy = updatedUser.lastModifiedBy;
-        updatedManagedUserVM.lastModifiedDate = updatedUser.lastModifiedDate;
-        updatedManagedUserVM.authorities = Set.of(AuthoritiesConstants.USER);
+        updatedManagedUserVM.setId(updatedUser.getId());
+        updatedManagedUserVM.setLogin(updatedUser.getLogin());
+        updatedManagedUserVM.setPassword(updatedUser.getPassword());
+        updatedManagedUserVM.setFirstName(updatedUser.getFirstName());
+        updatedManagedUserVM.setLastName(updatedUser.getLastName());
+        updatedManagedUserVM.setEmail(otherManagedUserVM.getEmail()); // this email should already be used by anotherManagedUserVM
+        updatedManagedUserVM.setActivated(updatedUser.isActivated());
+        updatedManagedUserVM.setImageUrl(updatedUser.getImageUrl());
+        updatedManagedUserVM.setLangKey(updatedUser.getLangKey());
+        updatedManagedUserVM.setCreatedBy(updatedUser.getCreatedBy());
+        updatedManagedUserVM.setCreatedDate(updatedUser.getCreatedDate());
+        updatedManagedUserVM.setLastModifiedBy(updatedUser.getLastModifiedBy());
+        updatedManagedUserVM.setLastModifiedDate(updatedUser.getLastModifiedDate());
+        updatedManagedUserVM.setAuthorities(Set.of(AuthoritiesConstants.USER));
 
         authenticatedRequest()
             .body(updatedManagedUserVM)
@@ -482,14 +482,14 @@ public class UserResourceTest {
             .statusCode(CREATED.getStatusCode());
 
         var otherManagedUserVM = new ManagedUserVM();
-        otherManagedUserVM.login = "jhipster";
-        otherManagedUserVM.password = RandomStringUtils.random(60);
-        otherManagedUserVM.activated = true;
-        otherManagedUserVM.email = "jhipster@localhost";
-        otherManagedUserVM.firstName = "java";
-        otherManagedUserVM.lastName = "hipster";
-        otherManagedUserVM.imageUrl = "";
-        otherManagedUserVM.langKey = "en";
+        otherManagedUserVM.setLogin("jhipster");
+        otherManagedUserVM.setPassword(RandomStringUtils.random(60));
+        otherManagedUserVM.setActivated(true);
+        otherManagedUserVM.setEmail("jhipster@localhost");
+        otherManagedUserVM.setFirstName("java");
+        otherManagedUserVM.setLastName("hipster");
+        otherManagedUserVM.setImageUrl("");
+        otherManagedUserVM.setLangKey("en");
 
         authenticatedRequest()
             .body(otherManagedUserVM)
@@ -499,23 +499,23 @@ public class UserResourceTest {
             .statusCode(CREATED.getStatusCode());
 
         // Update the user
-        User updatedUser = authenticatedRequest().get("/api/admin/users/{login}", managedUserVM.login).then().extract().body().as(User.class);
+        User updatedUser = authenticatedRequest().get("/api/admin/users/{login}", managedUserVM.getLogin()).then().extract().body().as(User.class);
 
         var updatedManagedUserVM = new ManagedUserVM();
-        updatedManagedUserVM.id = updatedUser.id;
-        updatedManagedUserVM.login = otherManagedUserVM.login; // this login should already be used by anotherManagedUserVM
-        updatedManagedUserVM.password = updatedUser.password;
-        updatedManagedUserVM.firstName = updatedUser.firstName;
-        updatedManagedUserVM.lastName = updatedUser.lastName;
-        updatedManagedUserVM.email = updatedUser.email;
-        updatedManagedUserVM.activated = updatedUser.activated;
-        updatedManagedUserVM.imageUrl = updatedUser.imageUrl;
-        updatedManagedUserVM.langKey = updatedUser.langKey;
-        updatedManagedUserVM.createdBy = updatedUser.createdBy;
-        updatedManagedUserVM.createdDate = updatedUser.createdDate;
-        updatedManagedUserVM.lastModifiedBy = updatedUser.lastModifiedBy;
-        updatedManagedUserVM.lastModifiedDate = updatedUser.lastModifiedDate;
-        updatedManagedUserVM.authorities = Set.of(AuthoritiesConstants.USER);
+        updatedManagedUserVM.setId(updatedUser.getId());
+        updatedManagedUserVM.setLogin(otherManagedUserVM.getLogin()); // this login should already be used by anotherManagedUserVM
+        updatedManagedUserVM.setPassword(updatedUser.getPassword());
+        updatedManagedUserVM.setFirstName(updatedUser.getFirstName());
+        updatedManagedUserVM.setLastName(updatedUser.getLastName());
+        updatedManagedUserVM.setEmail(updatedUser.getEmail());
+        updatedManagedUserVM.setActivated(updatedUser.isActivated());
+        updatedManagedUserVM.setImageUrl(updatedUser.getImageUrl());
+        updatedManagedUserVM.setLangKey(updatedUser.getLangKey());
+        updatedManagedUserVM.setCreatedBy(updatedUser.getCreatedBy());
+        updatedManagedUserVM.setCreatedDate(updatedUser.getCreatedDate());
+        updatedManagedUserVM.setLastModifiedBy(updatedUser.getLastModifiedBy());
+        updatedManagedUserVM.setLastModifiedDate(updatedUser.getLastModifiedDate());
+        updatedManagedUserVM.setAuthorities(Set.of(AuthoritiesConstants.USER));
 
         authenticatedRequest()
             .body(updatedManagedUserVM)
@@ -544,83 +544,83 @@ public class UserResourceTest {
 
         // Delete the user
         authenticatedRequest()
-            .delete("/api/admin/users/{login}", managedUserVM.login)
+            .delete("/api/admin/users/{login}", managedUserVM.getLogin())
             .then()
             .statusCode(NO_CONTENT.getStatusCode());
 
         // Validate the user has been removed database
         authenticatedRequest()
-          .get("/api/admin/users/{login}", managedUserVM.login).then().statusCode(NOT_FOUND.getStatusCode());
+          .get("/api/admin/users/{login}", managedUserVM.getLogin()).then().statusCode(NOT_FOUND.getStatusCode());
     }
 
     @Test
     public void testUserDTOtoUser() {
         var userMapper = new UserMapper();
-        var userDTO = new UserDTO();
-        userDTO.id = <% if (databaseType === 'mongodb') { %>"1"<% } else { %>1l<% }%>;
-        userDTO.login = DEFAULT_LOGIN;
-        userDTO.firstName = DEFAULT_FIRSTNAME;
-        userDTO.lastName = DEFAULT_LASTNAME;
-        userDTO.email = DEFAULT_EMAIL;
-        userDTO.activated = true;
-        userDTO.imageUrl = DEFAULT_IMAGEURL;
-        userDTO.langKey = DEFAULT_LANGKEY;
-        userDTO.createdBy = DEFAULT_LOGIN;
-        userDTO.lastModifiedBy = DEFAULT_LOGIN;
-        userDTO.authorities = Set.of(AuthoritiesConstants.USER);
+        var userDTO = new AdminUserDTO();
+        userDTO.setId(<% if (databaseType === 'mongodb') { %>"1"<% } else { %>1l<% }%>);
+        userDTO.setLogin(DEFAULT_LOGIN);
+        userDTO.setFirstName(DEFAULT_FIRSTNAME);
+        userDTO.setLastName(DEFAULT_LASTNAME);
+        userDTO.setEmail(DEFAULT_EMAIL);
+        userDTO.setActivated(true);
+        userDTO.setImageUrl(DEFAULT_IMAGEURL);
+        userDTO.setLangKey(DEFAULT_LANGKEY);
+        userDTO.setCreatedBy(DEFAULT_LOGIN);
+        userDTO.setLastModifiedBy(DEFAULT_LOGIN);
+        userDTO.setAuthorities(Set.of(AuthoritiesConstants.USER));
 
-        User user = userMapper.userDTOToUser(userDTO);
-        assertThat(user.id).isEqualTo(<% if (databaseType === 'mongodb') { %>"1"<% } else { %>1l<% }%>);
-        assertThat(user.login).isEqualTo(DEFAULT_LOGIN);
-        assertThat(user.firstName).isEqualTo(DEFAULT_FIRSTNAME);
-        assertThat(user.lastName).isEqualTo(DEFAULT_LASTNAME);
-        assertThat(user.email).isEqualTo(DEFAULT_EMAIL);
-        assertThat(user.activated).isEqualTo(true);
-        assertThat(user.imageUrl).isEqualTo(DEFAULT_IMAGEURL);
-        assertThat(user.langKey).isEqualTo(DEFAULT_LANGKEY);
-        assertThat(user.createdBy).isBlank();
-        assertThat(user.createdDate).isNotNull();
-        assertThat(user.lastModifiedBy).isBlank();
-        assertThat(user.lastModifiedDate).isNotNull();
-        assertThat(user.authorities).extracting("name").containsExactly(AuthoritiesConstants.USER);
+        User user = userMapper.adminUserDTOToUser(userDTO);
+        assertThat(user.getId()).isEqualTo(<% if (databaseType === 'mongodb') { %>"1"<% } else { %>1l<% }%>);
+        assertThat(user.getLogin()).isEqualTo(DEFAULT_LOGIN);
+        assertThat(user.getFirstName()).isEqualTo(DEFAULT_FIRSTNAME);
+        assertThat(user.getLastName()).isEqualTo(DEFAULT_LASTNAME);
+        assertThat(user.getEmail()).isEqualTo(DEFAULT_EMAIL);
+        assertThat(user.isActivated()).isEqualTo(true);
+        assertThat(user.getImageUrl()).isEqualTo(DEFAULT_IMAGEURL);
+        assertThat(user.getLangKey()).isEqualTo(DEFAULT_LANGKEY);
+        assertThat(user.getCreatedBy()).isBlank();
+        assertThat(user.getCreatedDate()).isNotNull();
+        assertThat(user.getLastModifiedBy()).isBlank();
+        assertThat(user.getLastModifiedDate()).isNotNull();
+        assertThat(user.getAuthorities()).extracting("name").containsExactly(AuthoritiesConstants.USER);
     }
 
     @Test
     public void testUserToUserDTO() {
         var userMapper = new UserMapper();
         var user = new User();
-        user.id = <% if (databaseType === 'mongodb') { %>"1"<% } else { %>1l<% }%>;
-        user.login = DEFAULT_LOGIN;
-        user.password = DEFAULT_PASSWORD;
-        user.firstName = DEFAULT_FIRSTNAME;
-        user.lastName = DEFAULT_LASTNAME;
-        user.email = DEFAULT_EMAIL;
-        user.activated = true;
-        user.imageUrl = DEFAULT_IMAGEURL;
-        user.langKey = DEFAULT_LANGKEY;
-        user.createdBy = DEFAULT_LOGIN;
-        user.createdDate = Instant.now();
-        user.lastModifiedBy = DEFAULT_LOGIN;
-        user.lastModifiedDate = Instant.now();
+        user.setId(<% if (databaseType === 'mongodb') { %>"1"<% } else { %>1l<% }%>);
+        user.setLogin(DEFAULT_LOGIN);
+        user.setPassword(DEFAULT_PASSWORD);
+        user.setFirstName(DEFAULT_FIRSTNAME);
+        user.setLastName(DEFAULT_LASTNAME);
+        user.setEmail(DEFAULT_EMAIL);
+        user.setActivated(true);
+        user.setImageUrl(DEFAULT_IMAGEURL);
+        user.setLangKey(DEFAULT_LANGKEY);
+        user.setCreatedBy(DEFAULT_LOGIN);
+        user.setCreatedDate(Instant.now());
+        user.setLastModifiedBy(DEFAULT_LOGIN);
+        user.setLastModifiedDate(Instant.now());
         var authority = new Authority();
-        authority.name = AuthoritiesConstants.USER;
-        user.authorities = Set.of(authority);
+        authority.setName(AuthoritiesConstants.USER);
+        user.setAuthorities(Set.of(authority));
 
-        UserDTO userDTO = userMapper.userToUserDTO(user);
+        AdminUserDTO userDTO = userMapper.userToAdminUserDTO(user);
 
-        assertThat(userDTO.id).isEqualTo(<% if (databaseType === 'mongodb') { %>"1"<% } else { %>1l<% }%>);
-        assertThat(userDTO.login).isEqualTo(DEFAULT_LOGIN);
-        assertThat(userDTO.firstName).isEqualTo(DEFAULT_FIRSTNAME);
-        assertThat(userDTO.lastName).isEqualTo(DEFAULT_LASTNAME);
-        assertThat(userDTO.email).isEqualTo(DEFAULT_EMAIL);
-        assertThat(userDTO.activated).isEqualTo(true);
-        assertThat(userDTO.imageUrl).isEqualTo(DEFAULT_IMAGEURL);
-        assertThat(userDTO.langKey).isEqualTo(DEFAULT_LANGKEY);
-        assertThat(userDTO.createdBy).isEqualTo(DEFAULT_LOGIN);
-        assertThat(userDTO.createdDate).isEqualTo(user.createdDate);
-        assertThat(userDTO.lastModifiedBy).isEqualTo(DEFAULT_LOGIN);
-        assertThat(userDTO.lastModifiedDate).isEqualTo(user.lastModifiedDate);
-        assertThat(userDTO.authorities).containsExactly(AuthoritiesConstants.USER);
+        assertThat(userDTO.getId()).isEqualTo(<% if (databaseType === 'mongodb') { %>"1"<% } else { %>1l<% }%>);
+        assertThat(userDTO.getLogin()).isEqualTo(DEFAULT_LOGIN);
+        assertThat(userDTO.getFirstName()).isEqualTo(DEFAULT_FIRSTNAME);
+        assertThat(userDTO.getLastName()).isEqualTo(DEFAULT_LASTNAME);
+        assertThat(userDTO.getEmail()).isEqualTo(DEFAULT_EMAIL);
+        assertThat(userDTO.isActivated()).isEqualTo(true);
+        assertThat(userDTO.getImageUrl()).isEqualTo(DEFAULT_IMAGEURL);
+        assertThat(userDTO.getLangKey()).isEqualTo(DEFAULT_LANGKEY);
+        assertThat(userDTO.getCreatedBy()).isEqualTo(DEFAULT_LOGIN);
+        assertThat(userDTO.getCreatedDate()).isEqualTo(user.getCreatedDate());
+        assertThat(userDTO.getLastModifiedBy()).isEqualTo(DEFAULT_LOGIN);
+        assertThat(userDTO.getLastModifiedDate()).isEqualTo(user.getLastModifiedDate());
+        assertThat(userDTO.getAuthorities()).containsExactly(AuthoritiesConstants.USER);
         assertThat(userDTO.toString()).isNotNull();
     }
 

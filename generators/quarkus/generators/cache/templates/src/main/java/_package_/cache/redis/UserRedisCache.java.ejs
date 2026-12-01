@@ -19,20 +19,31 @@
 package <%= packageName %>.cache.redis;
 
 import <%= packageName %>.domain.User;
-
 import jakarta.inject.Singleton;
+import tools.jackson.databind.MapperFeature;
+import tools.jackson.databind.ObjectMapper;
 
 /**
- * This cache manager is used to manage users in the Redis cache.
- *
- * An entry per user and per identifier.
- *
- * e.g. USER:admin or USER:admin@localhost (or anything you want)
+ * The users in the Redis cache, an entry by login and by email (USER:admin, USER:admin@localhost), with their
+ * authorities and their password hash: the annotations of the API, which leave them out of an answer, are not read
+ * here. Every change of a user evicts its entries.
  */
 @Singleton
 public class UserRedisCache extends RedisCache<User> {
 
+    private volatile ObjectMapper userMapper;
+
     public UserRedisCache() {
         super("USER:", User.class);
+    }
+
+    @Override
+    protected ObjectMapper mapper() {
+        ObjectMapper mapper = userMapper;
+        if (mapper == null) {
+            mapper = objectMapper.rebuild().disable(MapperFeature.USE_ANNOTATIONS).build();
+            userMapper = mapper;
+        }
+        return mapper;
     }
 }

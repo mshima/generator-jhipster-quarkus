@@ -22,14 +22,13 @@ package <%=packageName%>.config;
  * Application constants.
  */
 public final class Constants {
-<%_ if (authenticationType === 'jwt') { _%>
-    // Regex for acceptable logins
-    public static final String LOGIN_REGEX = "^[_.@A-Za-z0-9-]*$";
+    // Regex for acceptable logins: an email, or letters, digits and _.@-
+    public static final String LOGIN_REGEX =
+        "^(?>[a-zA-Z0-9!$&*+=?^_`{|}~.-]+@[a-zA-Z0-9-]+(?:\\.[a-zA-Z0-9-]+)*)|(?>[_.@A-Za-z0-9-]+)$";
 
+    /** The auditor of what is done without authentication. */
     public static final String SYSTEM_ACCOUNT = "system";
-    public static final String ANONYMOUS_USER = "anonymoususer";
 
-<%_ } _%>
     public static final String DEFAULT_LANGUAGE = "en";
 
     public static final String DATE_TIME_FORMAT = "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'";

@@ -1,0 +1,143 @@
+<%#
+ Copyright 2020-2026 the original author or authors from the JHipster project.
+
+ This file is part of the JHipster project, see https://www.jhipster.tech/
+ for more information.
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+-%>
+package <%= packageName %>.web.rest;
+
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.inject.Any;
+import jakarta.enterprise.inject.spi.Bean;
+import jakarta.enterprise.inject.spi.BeanManager;
+import jakarta.inject.Inject;
+import jakarta.ws.rs.HttpMethod;
+import jakarta.ws.rs.Path;
+import java.lang.annotation.Annotation;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * The methods of the routes of the REST resources, by path: the {@code Allow} header of an {@code OPTIONS} request and
+ * of a method a path does not have. Only the methods of the path, not every method of its resource.
+ */
+@ApplicationScoped
+public class ResourceMethods {
+
+    private static final Pattern PATH_PARAMETER = Pattern.compile("\\{\\s*[\\w.-]+\\s*(:\\s*((?:[^{}]|\\{[^{}]*})*))?}");
+
+    @Inject
+    BeanManager beanManager;
+
+    private volatile List<ResourceMethod> resourceMethods;
+
+    /**
+     * The methods of the routes of a path, empty when no route has it.
+     *
+     * @param path the path of a request.
+     * @return its methods, sorted.
+     */
+    public Set<String> allowed(String path) {
+        String normalized = normalize(path);
+        Set<String> allowed = new TreeSet<>();
+        for (ResourceMethod method : resourceMethods()) {
+            if (method.pattern().matcher(normalized).matches()) {
+                allowed.add(method.httpMethod());
+            }
+        }
+        return allowed;
+    }
+
+    /**
+     * The methods of a path answered to {@code OPTIONS}: its own, {@code HEAD} with {@code GET}, and {@code OPTIONS}.
+     *
+     * @param path the path of a request.
+     * @return its methods, sorted, or empty when no route has it.
+     */
+    public Set<String> options(String path) {
+        Set<String> allowed = allowed(path);
+        if (allowed.isEmpty()) {
+            return allowed;
+        }
+        if (allowed.contains(HttpMethod.GET)) {
+            allowed.add(HttpMethod.HEAD);
+        }
+        allowed.add(HttpMethod.OPTIONS);
+        return allowed;
+    }
+
+    private List<ResourceMethod> resourceMethods() {
+        List<ResourceMethod> methods = resourceMethods;
+        if (methods == null) {
+            methods = new ArrayList<>();
+            for (Bean<?> bean : beanManager.getBeans(Object.class, Any.Literal.INSTANCE)) {
+                Class<?> type = bean.getBeanClass();
+                Path classPath = type.getAnnotation(Path.class);
+                if (classPath == null) {
+                    continue;
+                }
+                for (Method method : type.getMethods()) {
+                    String httpMethod = httpMethod(method);
+                    if (httpMethod == null) {
+                        continue;
+                    }
+                    Path methodPath = method.getAnnotation(Path.class);
+                    String template = normalize(classPath.value() + "/" + (methodPath == null ? "" : methodPath.value()));
+                    methods.add(new ResourceMethod(httpMethod, Pattern.compile(regex(template))));
+                }
+            }
+            resourceMethods = methods;
+        }
+        return methods;
+    }
+
+    private static String httpMethod(Method method) {
+        for (Annotation annotation : method.getAnnotations()) {
+            HttpMethod httpMethod = annotation.annotationType().getAnnotation(HttpMethod.class);
+            if (httpMethod != null) {
+                return httpMethod.value();
+            }
+        }
+        return null;
+    }
+
+    private static String regex(String template) {
+        StringBuilder regex = new StringBuilder();
+        Matcher matcher = PATH_PARAMETER.matcher(template);
+        int start = 0;
+        while (matcher.find()) {
+            regex.append(Pattern.quote(template.substring(start, matcher.start())));
+            regex
+                .append('(')
+                .append(matcher.group(2) != null ? matcher.group(2).trim() : "[^/]+")
+                .append(')');
+            start = matcher.end();
+        }
+        regex.append(Pattern.quote(template.substring(start)));
+        return regex.toString();
+    }
+
+    private static String normalize(String path) {
+        String normalized = ("/" + path).replaceAll("/+", "/");
+        return normalized.length() > 1 && normalized.endsWith("/") ? normalized.substring(0, normalized.length() - 1) : normalized;
+    }
+
+    private record ResourceMethod(String httpMethod, Pattern pattern) {}
+}

@@ -17,15 +17,11 @@
  * limitations under the License.
  */
 import BaseApplicationGenerator from 'generator-jhipster/generators/base-application';
-import {
-    javaMainPackageTemplatesBlock,
-    javaMainResourceTemplatesBlock,
-    javaTestPackageTemplatesBlock,
-} from 'generator-jhipster/generators/java/support';
+import { javaMainPackageTemplatesBlock, javaTestPackageTemplatesBlock } from 'generator-jhipster/generators/java/support';
 
 /**
- * The JWT authentication of a Quarkus application: the keys signing and verifying the tokens, the token provider and the
- * authentication endpoint.
+ * The JWT authentication of a Quarkus application: the tokens, HS512 with the secret of the application, signed by the
+ * token provider and verified with the key derived from the same secret, and the authentication endpoint.
  */
 export default class extends BaseApplicationGenerator {
     async beforeQueue() {
@@ -37,17 +33,10 @@ export default class extends BaseApplicationGenerator {
             async writeFiles({ application }) {
                 await this.writeFiles({
                     blocks: [
-                        javaMainResourceTemplatesBlock({
-                            condition: ctx => ctx.authenticationTypeJwt,
-                            templates: [
-                                { file: 'jwt/privateKey.pem', transform: false },
-                                { file: 'META-INF/resources/publicKey.pem', transform: false },
-                                'resources-config.json',
-                            ],
-                        }),
                         javaMainPackageTemplatesBlock({
                             condition: ctx => ctx.authenticationTypeJwt,
-                            templates: ['security/jwt/TokenProvider.java'],
+                            // HS512 with the secret jhipster.security.authentication.jwt.base64-secret: no key in the sources
+                            templates: ['security/jwt/TokenProvider.java', 'security/jwt/SecretKeyCallerPrincipalFactory.java'],
                         }),
                         javaMainPackageTemplatesBlock({
                             condition: ctx => ctx.authenticationTypeJwt && ctx.generateAuthenticationApi,

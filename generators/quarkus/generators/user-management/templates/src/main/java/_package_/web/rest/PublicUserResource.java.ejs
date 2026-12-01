@@ -1,0 +1,71 @@
+<%#
+ Copyright 2020-2026 the original author or authors from the JHipster project.
+
+ This file is part of the JHipster project, see https://www.jhipster.tech/
+ for more information.
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+-%>
+package <%= packageName %>.web.rest;
+
+import <%= packageName %>.service.PageRequest;
+import <%= packageName %>.service.Paged;
+import <%= packageName %>.service.UserService;
+import <%= packageName %>.service.dto.UserDTO;
+import <%= packageName %>.web.util.PaginationUtil;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.core.Context;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.UriInfo;
+import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * The activated users, as any user sees them: their id and their login.
+ */
+@Path("/api/users")
+@ApplicationScoped
+public class PublicUserResource {
+
+    private static final Logger LOG = LoggerFactory.getLogger(PublicUserResource.class);
+
+    private static final String ENTITY_NAME = "user";
+
+    private static final Set<String> SORTABLE_PROPERTIES = Set.of("id", "login", "firstName", "lastName", "email", "activated", "langKey");
+
+    private final UserService userService;
+
+    public PublicUserResource(UserService userService) {
+        this.userService = userService;
+    }
+
+    /**
+     * {@code GET /users} : a page of the activated users.
+     *
+     * @param uriInfo the request, with the page and the sort.
+     * @return {@code 200 (OK)} with the users.
+     */
+    @GET
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response getAllPublicUsers(@Context UriInfo uriInfo) {
+        LOG.debug("REST request to get all public User names");
+        PageRequest pageRequest = SortValidator.checkSortable(PageRequest.from(uriInfo), SORTABLE_PROPERTIES, "id", ENTITY_NAME);
+        Paged<UserDTO> page = userService.getAllPublicUsers(pageRequest);
+        return PaginationUtil.withPaginationHeaders(Response.ok(page.content()), uriInfo, page).build();
+    }
+}

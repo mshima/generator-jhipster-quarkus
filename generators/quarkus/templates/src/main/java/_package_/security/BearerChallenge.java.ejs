@@ -21,6 +21,11 @@ package <%= packageName %>.security;
 import io.vertx.core.http.HttpServerRequest;
 import io.vertx.core.net.HostAndPort;
 import java.util.Locale;
+import org.jose4j.jwt.MalformedClaimException;
+import org.jose4j.jwt.NumericDate;
+import org.jose4j.jwt.consumer.ErrorCodes;
+import org.jose4j.jwt.consumer.InvalidJwtException;
+import org.jose4j.jwt.consumer.JwtContext;
 
 /**
  * The {@code WWW-Authenticate} challenges of a bearer token (RFC 6750), with the metadata of the protected resource
@@ -78,8 +83,30 @@ public final class BearerChallenge {
         return request.scheme() + "://" + host + (port >= 0 ? ":" + port : "");
     }
 
+    /**
+     * Whether a token refused for another reason (a claim missing), its signature valid, has expired too: an expired
+     * token is told expired.
+     */
+    private static boolean expiresBefore(InvalidJwtException invalidJwt, long now) {
+        try {
+            if (invalidJwt.getErrorDetails() == null || invalidJwt.hasErrorCode(ErrorCodes.SIGNATURE_INVALID)) {
+                // Not read, or not signed with the key: nothing of it is told
+                return false;
+            }
+            JwtContext context = invalidJwt.getJwtContext();
+            NumericDate expiration = context == null || context.getJwtClaims() == null ? null : context.getJwtClaims().getExpirationTime();
+            return expiration != null && expiration.getValue() <= now;
+        } catch (MalformedClaimException | RuntimeException e) {
+            return false;
+        }
+    }
+
     private static boolean isExpired(Throwable failure) {
+        long now = System.currentTimeMillis() / 1000;
         for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof InvalidJwtException invalidJwt && (invalidJwt.hasExpired() || expiresBefore(invalidJwt, now))) {
+                return true;
+            }
             String message = cause.getMessage();
             if (message != null && message.toLowerCase(Locale.ROOT).contains("expired")) {
                 return true;

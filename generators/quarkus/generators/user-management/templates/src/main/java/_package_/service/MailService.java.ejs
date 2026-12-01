@@ -29,7 +29,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Service for sending emails.
+ * The mails to the users. A mail is sent without waiting for it: its failure is logged and changes no answer.
  */
 @ApplicationScoped
 public class MailService {
@@ -62,7 +62,7 @@ public class MailService {
 
     public CompletionStage<Void> sendEmailFromTemplate(User user, MailTemplate template, String subject) {
         return template
-            .to(user.email)
+            .to(user.getEmail())
             .subject(subject)
             .data(BASE_URL, jHipsterProperties.mail().baseUrl())
             .data(USER, user)
@@ -70,26 +70,26 @@ public class MailService {
             .subscribeAsCompletionStage()
             .handle((it, throwable) -> {
                 if (throwable != null) {
-                    log.warn("Email could not be sent to user '{}'", user.email, throwable);
+                    log.warn("Email could not be sent to user '{}'", user.getEmail(), throwable);
                 } else {
-                    log.debug("Sent email to User '{}'", user.email);
+                    log.debug("Sent email to User '{}'", user.getEmail());
                 }
                 return null;
             });
     }
 
     public CompletionStage<Void> sendActivationEmail(User user) {
-        log.debug("Sending activation email to '{}'", user.email);
-        return sendEmailFromTemplate(user, activationEmail, "jhipsterSampleApplication account activation is required");
+        log.debug("Sending activation email to '{}'", user.getEmail());
+        return sendEmailFromTemplate(user, activationEmail, "<%= baseName %> account activation is required");
     }
 
     public CompletionStage<Void> sendCreationEmail(User user) {
-        log.debug("Sending creation email to '{}'", user.email);
-        return sendEmailFromTemplate(user, creationEmail, "jhipsterSampleApplication account activation is required");
+        log.debug("Sending creation email to '{}'", user.getEmail());
+        return sendEmailFromTemplate(user, creationEmail, "<%= baseName %> account activation is required");
     }
 
     public CompletionStage<Void> sendPasswordResetMail(User user) {
-        log.debug("Sending password reset email to '{}'", user.email);
-        return sendEmailFromTemplate(user, passwordResetEmail, "jhipsterSampleApplication password reset");
+        log.debug("Sending password reset email to '{}'", user.getEmail());
+        return sendEmailFromTemplate(user, passwordResetEmail, "<%= baseName %> password reset");
     }
 }

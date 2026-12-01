@@ -20,7 +20,7 @@
 const idType = primaryKey.type;
 const idName = primaryKey.name;
 const instance = persistInstance;
-const otherRepositories = [...new Map(quarkusRelationships.filter(relationship => !relationship.builtIn && relationship.otherClass !== persistClass).map(relationship => [relationship.otherClass, relationship])).values()];
+const otherRepositories = [...new Map(quarkusRelationships.filter(relationship => relationship.otherClass !== persistClass).map(relationship => [relationship.otherClass, relationship])).values()];
 const repositoryOf = relationship => (relationship.otherClass === persistClass ? 'this' : `${relationship.otherInstance}Repository`);
 _%>
 package <%= entityAbsolutePackage %>.repository;
@@ -203,19 +203,11 @@ public class <%= entityClass %>Repository implements PanacheMongoRepositoryBase<
 
     /** A record of <%= relationship.otherClass %> by its id only, which must exist. */
     private <%= relationship.otherClass %> <%= relationship.otherInstance %>Reference(Object id) {
-  <%_ if (relationship.builtIn) { _%>
-        if (id == null || <%= relationship.otherClass %>.findByIdOptional(id).isEmpty()) {
-            throw new RelatedEntityNotFoundException("<%= relationship.otherEntityName %>");
-        }
-        <%= relationship.otherClass %> reference = new <%= relationship.otherClass %>();
-        reference.<%= relationship.otherIdName %> = (<%= relationship.otherIdType %>) id;
-  <%_ } else { _%>
         if (id == null || !<%= repositoryOf(relationship) %>.existsById((<%= relationship.otherIdType %>) id)) {
             throw new RelatedEntityNotFoundException("<%= relationship.otherEntityName %>");
         }
         <%= relationship.otherClass %> reference = new <%= relationship.otherClass %>();
         reference.<%= relationship.otherIdSetter %>((<%= relationship.otherIdType %>) id);
-  <%_ } _%>
         return reference;
     }
 
@@ -224,12 +216,7 @@ public class <%= entityClass %>Repository implements PanacheMongoRepositoryBase<
         if (related == null || related.<%= relationship.otherIdGetter %> == null) {
             return related;
         }
-  <%_ if (relationship.builtIn) { _%>
-        Optional<<%= relationship.otherClass %>> found = <%= relationship.otherClass %>.findByIdOptional(related.<%= relationship.otherIdGetter %>);
-        return found.orElse(related);
-  <%_ } else { _%>
         return <%= repositoryOf(relationship) %>.findByIdOptional(related.<%= relationship.otherIdGetter %>).orElse(related);
-  <%_ } _%>
     }
 <%_ } _%>
 }

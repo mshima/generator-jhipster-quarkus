@@ -5,19 +5,13 @@ exports[`SubGenerator quarkus:jwt of quarkus JHipster blueprint > run > should s
   ".yo-rc.json": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/security/jwt/SecretKeyCallerPrincipalFactory.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/security/jwt/TokenProvider.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/web/rest/UserJWTController.java": {
-    "stateCleared": "modified",
-  },
-  "src/main/resources/META-INF/resources/publicKey.pem": {
-    "stateCleared": "modified",
-  },
-  "src/main/resources/jwt/privateKey.pem": {
-    "stateCleared": "modified",
-  },
-  "src/main/resources/resources-config.json": {
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/web/rest/UserJWTControllerTest.java": {

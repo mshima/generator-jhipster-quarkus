@@ -146,7 +146,13 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run > should succe
   "src/main/java/com/mycompany/myapp/package-info.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/repository/AuthorityRepository.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/repository/EntityQueries.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/repository/UserRepository.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/repository/package-info.java": {
@@ -176,10 +182,10 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run > should succe
   "src/main/java/com/mycompany/myapp/security/SecurityHeaders.java": {
     "stateCleared": "modified",
   },
-  "src/main/java/com/mycompany/myapp/security/UserNotActivatedException.java": {
+  "src/main/java/com/mycompany/myapp/security/SecurityUtils.java": {
     "stateCleared": "modified",
   },
-  "src/main/java/com/mycompany/myapp/security/UsernameNotFoundException.java": {
+  "src/main/java/com/mycompany/myapp/security/jwt/SecretKeyCallerPrincipalFactory.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/security/jwt/TokenProvider.java": {
@@ -224,6 +230,9 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run > should succe
   "src/main/java/com/mycompany/myapp/service/criteria/package-info.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/service/dto/AdminUserDTO.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/service/dto/ManagementInfoDTO.java": {
     "stateCleared": "modified",
   },
@@ -257,6 +266,15 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run > should succe
   "src/main/java/com/mycompany/myapp/web/rest/ManagementInfoResource.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/web/rest/OptionsRequestFilter.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/web/rest/PublicUserResource.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/web/rest/ResourceMethods.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/web/rest/SortValidator.java": {
     "stateCleared": "modified",
   },
@@ -266,13 +284,13 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run > should succe
   "src/main/java/com/mycompany/myapp/web/rest/UserResource.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/web/rest/errors/AccountResourceException.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/web/rest/errors/BadRequestAlertException.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/web/rest/errors/EmailAlreadyUsedException.java": {
-    "stateCleared": "modified",
-  },
-  "src/main/java/com/mycompany/myapp/web/rest/errors/EmailNotFoundException.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/web/rest/errors/ErrorConstants.java": {
@@ -300,6 +318,9 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run > should succe
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/web/rest/errors/Problem.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/web/rest/errors/ProblemException.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/web/rest/errors/RelatedEntityNotFoundException.java": {
@@ -344,9 +365,6 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run > should succe
   "src/main/java/com/mycompany/myapp/web/util/package-info.java": {
     "stateCleared": "modified",
   },
-  "src/main/resources/META-INF/resources/publicKey.pem": {
-    "stateCleared": "modified",
-  },
   "src/main/resources/application-secret-samples.properties": {
     "stateCleared": "modified",
   },
@@ -375,12 +393,6 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run > should succe
     "stateCleared": "modified",
   },
   "src/main/resources/i18n/messages_en.properties": {
-    "stateCleared": "modified",
-  },
-  "src/main/resources/jwt/privateKey.pem": {
-    "stateCleared": "modified",
-  },
-  "src/main/resources/resources-config.json": {
     "stateCleared": "modified",
   },
   "src/main/resources/templates/mail/activationEmail.html": {
@@ -661,6 +673,15 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with gateway-j
   "src/main/java/com/mycompany/myapp/package-info.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/repository/AuthorityRepository.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/repository/UserRepository.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/repository/package-info.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/security/AuthoritiesConstants.java": {
     "stateCleared": "modified",
   },
@@ -685,10 +706,10 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with gateway-j
   "src/main/java/com/mycompany/myapp/security/SecurityHeaders.java": {
     "stateCleared": "modified",
   },
-  "src/main/java/com/mycompany/myapp/security/UserNotActivatedException.java": {
+  "src/main/java/com/mycompany/myapp/security/SecurityUtils.java": {
     "stateCleared": "modified",
   },
-  "src/main/java/com/mycompany/myapp/security/UsernameNotFoundException.java": {
+  "src/main/java/com/mycompany/myapp/security/jwt/SecretKeyCallerPrincipalFactory.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/security/jwt/TokenProvider.java": {
@@ -733,6 +754,9 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with gateway-j
   "src/main/java/com/mycompany/myapp/service/UsernameAlreadyUsedException.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/service/dto/AdminUserDTO.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/service/dto/ManagementInfoDTO.java": {
     "stateCleared": "modified",
   },
@@ -766,6 +790,15 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with gateway-j
   "src/main/java/com/mycompany/myapp/web/rest/ManagementInfoResource.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/web/rest/OptionsRequestFilter.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/web/rest/PublicUserResource.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/web/rest/ResourceMethods.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/web/rest/SortValidator.java": {
     "stateCleared": "modified",
   },
@@ -775,13 +808,13 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with gateway-j
   "src/main/java/com/mycompany/myapp/web/rest/UserResource.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/web/rest/errors/AccountResourceException.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/web/rest/errors/BadRequestAlertException.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/web/rest/errors/EmailAlreadyUsedException.java": {
-    "stateCleared": "modified",
-  },
-  "src/main/java/com/mycompany/myapp/web/rest/errors/EmailNotFoundException.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/web/rest/errors/ErrorConstants.java": {
@@ -809,6 +842,9 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with gateway-j
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/web/rest/errors/Problem.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/web/rest/errors/ProblemException.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/web/rest/errors/RelatedEntityNotFoundException.java": {
@@ -853,9 +889,6 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with gateway-j
   "src/main/java/com/mycompany/myapp/web/util/package-info.java": {
     "stateCleared": "modified",
   },
-  "src/main/resources/META-INF/resources/publicKey.pem": {
-    "stateCleared": "modified",
-  },
   "src/main/resources/application-secret-samples.properties": {
     "stateCleared": "modified",
   },
@@ -871,13 +904,7 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with gateway-j
   "src/main/resources/i18n/messages_en.properties": {
     "stateCleared": "modified",
   },
-  "src/main/resources/jwt/privateKey.pem": {
-    "stateCleared": "modified",
-  },
   "src/main/resources/reflect-config-mongo.json": {
-    "stateCleared": "modified",
-  },
-  "src/main/resources/resources-config.json": {
     "stateCleared": "modified",
   },
   "src/main/resources/templates/mail/activationEmail.html": {
@@ -1128,6 +1155,15 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with gateway-j
   "src/main/java/com/mycompany/myapp/package-info.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/repository/AuthorityRepository.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/repository/UserRepository.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/repository/package-info.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/security/AuthoritiesConstants.java": {
     "stateCleared": "modified",
   },
@@ -1152,10 +1188,10 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with gateway-j
   "src/main/java/com/mycompany/myapp/security/SecurityHeaders.java": {
     "stateCleared": "modified",
   },
-  "src/main/java/com/mycompany/myapp/security/UserNotActivatedException.java": {
+  "src/main/java/com/mycompany/myapp/security/SecurityUtils.java": {
     "stateCleared": "modified",
   },
-  "src/main/java/com/mycompany/myapp/security/UsernameNotFoundException.java": {
+  "src/main/java/com/mycompany/myapp/security/jwt/SecretKeyCallerPrincipalFactory.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/security/jwt/TokenProvider.java": {
@@ -1200,6 +1236,9 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with gateway-j
   "src/main/java/com/mycompany/myapp/service/UsernameAlreadyUsedException.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/service/dto/AdminUserDTO.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/service/dto/ManagementInfoDTO.java": {
     "stateCleared": "modified",
   },
@@ -1233,6 +1272,15 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with gateway-j
   "src/main/java/com/mycompany/myapp/web/rest/ManagementInfoResource.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/web/rest/OptionsRequestFilter.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/web/rest/PublicUserResource.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/web/rest/ResourceMethods.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/web/rest/SortValidator.java": {
     "stateCleared": "modified",
   },
@@ -1242,13 +1290,13 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with gateway-j
   "src/main/java/com/mycompany/myapp/web/rest/UserResource.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/web/rest/errors/AccountResourceException.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/web/rest/errors/BadRequestAlertException.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/web/rest/errors/EmailAlreadyUsedException.java": {
-    "stateCleared": "modified",
-  },
-  "src/main/java/com/mycompany/myapp/web/rest/errors/EmailNotFoundException.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/web/rest/errors/ErrorConstants.java": {
@@ -1276,6 +1324,9 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with gateway-j
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/web/rest/errors/Problem.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/web/rest/errors/ProblemException.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/web/rest/errors/RelatedEntityNotFoundException.java": {
@@ -1320,9 +1371,6 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with gateway-j
   "src/main/java/com/mycompany/myapp/web/util/package-info.java": {
     "stateCleared": "modified",
   },
-  "src/main/resources/META-INF/resources/publicKey.pem": {
-    "stateCleared": "modified",
-  },
   "src/main/resources/application-secret-samples.properties": {
     "stateCleared": "modified",
   },
@@ -1338,13 +1386,7 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with gateway-j
   "src/main/resources/i18n/messages_en.properties": {
     "stateCleared": "modified",
   },
-  "src/main/resources/jwt/privateKey.pem": {
-    "stateCleared": "modified",
-  },
   "src/main/resources/reflect-config-mongo.json": {
-    "stateCleared": "modified",
-  },
-  "src/main/resources/resources-config.json": {
     "stateCleared": "modified",
   },
   "src/main/resources/templates/mail/activationEmail.html": {
@@ -1601,19 +1643,7 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with gateway-o
   "src/main/java/com/mycompany/myapp/config/LocalDateProvider.java": {
     "stateCleared": "modified",
   },
-  "src/main/java/com/mycompany/myapp/config/MongockConfiguration.java": {
-    "stateCleared": "modified",
-  },
   "src/main/java/com/mycompany/myapp/config/ProxyConfigurationCheck.java": {
-    "stateCleared": "modified",
-  },
-  "src/main/java/com/mycompany/myapp/config/dbmigrations/ChangeUnitsList.java": {
-    "stateCleared": "modified",
-  },
-  "src/main/java/com/mycompany/myapp/config/dbmigrations/InitialSetupMigration.java": {
-    "stateCleared": "modified",
-  },
-  "src/main/java/com/mycompany/myapp/config/dbmigrations/package-info.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/config/package-info.java": {
@@ -1644,6 +1674,12 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with gateway-o
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/security/SecurityHeaders.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/security/oauth2/ClaimsSecurityIdentityAugmentor.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/security/oauth2/package-info.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/security/package-info.java": {
@@ -1688,6 +1724,12 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with gateway-o
   "src/main/java/com/mycompany/myapp/web/rest/ManagementInfoResource.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/web/rest/OptionsRequestFilter.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/web/rest/ResourceMethods.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/web/rest/SortValidator.java": {
     "stateCleared": "modified",
   },
@@ -1716,6 +1758,9 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with gateway-o
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/web/rest/errors/Problem.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/web/rest/errors/ProblemException.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/web/rest/errors/RelatedEntityNotFoundException.java": {
@@ -1972,19 +2017,7 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with gateway-o
   "src/main/java/com/mycompany/myapp/config/LocalDateProvider.java": {
     "stateCleared": "modified",
   },
-  "src/main/java/com/mycompany/myapp/config/MongockConfiguration.java": {
-    "stateCleared": "modified",
-  },
   "src/main/java/com/mycompany/myapp/config/ProxyConfigurationCheck.java": {
-    "stateCleared": "modified",
-  },
-  "src/main/java/com/mycompany/myapp/config/dbmigrations/ChangeUnitsList.java": {
-    "stateCleared": "modified",
-  },
-  "src/main/java/com/mycompany/myapp/config/dbmigrations/InitialSetupMigration.java": {
-    "stateCleared": "modified",
-  },
-  "src/main/java/com/mycompany/myapp/config/dbmigrations/package-info.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/config/package-info.java": {
@@ -2015,6 +2048,12 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with gateway-o
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/security/SecurityHeaders.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/security/oauth2/ClaimsSecurityIdentityAugmentor.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/security/oauth2/package-info.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/security/package-info.java": {
@@ -2059,6 +2098,12 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with gateway-o
   "src/main/java/com/mycompany/myapp/web/rest/ManagementInfoResource.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/web/rest/OptionsRequestFilter.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/web/rest/ResourceMethods.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/web/rest/SortValidator.java": {
     "stateCleared": "modified",
   },
@@ -2087,6 +2132,9 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with gateway-o
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/web/rest/errors/Problem.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/web/rest/errors/ProblemException.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/web/rest/errors/RelatedEntityNotFoundException.java": {
@@ -2394,6 +2442,9 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with microserv
   "src/main/java/com/mycompany/myapp/security/SecurityHeaders.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/security/jwt/SecretKeyCallerPrincipalFactory.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/security/jwt/TokenProvider.java": {
     "stateCleared": "modified",
   },
@@ -2433,6 +2484,12 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with microserv
   "src/main/java/com/mycompany/myapp/web/rest/ManagementInfoResource.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/web/rest/OptionsRequestFilter.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/web/rest/ResourceMethods.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/web/rest/SortValidator.java": {
     "stateCleared": "modified",
   },
@@ -2458,6 +2515,9 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with microserv
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/web/rest/errors/Problem.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/web/rest/errors/ProblemException.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/web/rest/errors/RelatedEntityNotFoundException.java": {
@@ -2490,9 +2550,6 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with microserv
   "src/main/java/com/mycompany/myapp/web/util/package-info.java": {
     "stateCleared": "modified",
   },
-  "src/main/resources/META-INF/resources/publicKey.pem": {
-    "stateCleared": "modified",
-  },
   "src/main/resources/application-secret-samples.properties": {
     "stateCleared": "modified",
   },
@@ -2508,13 +2565,7 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with microserv
   "src/main/resources/i18n/messages_en.properties": {
     "stateCleared": "modified",
   },
-  "src/main/resources/jwt/privateKey.pem": {
-    "stateCleared": "modified",
-  },
   "src/main/resources/reflect-config-mongo.json": {
-    "stateCleared": "modified",
-  },
-  "src/main/resources/resources-config.json": {
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/ArchTest.java": {
@@ -2720,6 +2771,9 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with microserv
   "src/main/java/com/mycompany/myapp/security/SecurityHeaders.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/security/jwt/SecretKeyCallerPrincipalFactory.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/security/jwt/TokenProvider.java": {
     "stateCleared": "modified",
   },
@@ -2759,6 +2813,12 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with microserv
   "src/main/java/com/mycompany/myapp/web/rest/ManagementInfoResource.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/web/rest/OptionsRequestFilter.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/web/rest/ResourceMethods.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/web/rest/SortValidator.java": {
     "stateCleared": "modified",
   },
@@ -2784,6 +2844,9 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with microserv
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/web/rest/errors/Problem.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/web/rest/errors/ProblemException.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/web/rest/errors/RelatedEntityNotFoundException.java": {
@@ -2816,9 +2879,6 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with microserv
   "src/main/java/com/mycompany/myapp/web/util/package-info.java": {
     "stateCleared": "modified",
   },
-  "src/main/resources/META-INF/resources/publicKey.pem": {
-    "stateCleared": "modified",
-  },
   "src/main/resources/application-secret-samples.properties": {
     "stateCleared": "modified",
   },
@@ -2834,13 +2894,7 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with microserv
   "src/main/resources/i18n/messages_en.properties": {
     "stateCleared": "modified",
   },
-  "src/main/resources/jwt/privateKey.pem": {
-    "stateCleared": "modified",
-  },
   "src/main/resources/reflect-config-mongo.json": {
-    "stateCleared": "modified",
-  },
-  "src/main/resources/resources-config.json": {
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/ArchTest.java": {
@@ -3049,19 +3103,7 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with microserv
   "src/main/java/com/mycompany/myapp/config/LocalDateProvider.java": {
     "stateCleared": "modified",
   },
-  "src/main/java/com/mycompany/myapp/config/MongockConfiguration.java": {
-    "stateCleared": "modified",
-  },
   "src/main/java/com/mycompany/myapp/config/ProxyConfigurationCheck.java": {
-    "stateCleared": "modified",
-  },
-  "src/main/java/com/mycompany/myapp/config/dbmigrations/ChangeUnitsList.java": {
-    "stateCleared": "modified",
-  },
-  "src/main/java/com/mycompany/myapp/config/dbmigrations/InitialSetupMigration.java": {
-    "stateCleared": "modified",
-  },
-  "src/main/java/com/mycompany/myapp/config/dbmigrations/package-info.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/config/package-info.java": {
@@ -3092,6 +3134,12 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with microserv
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/security/SecurityHeaders.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/security/oauth2/ClaimsSecurityIdentityAugmentor.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/security/oauth2/package-info.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/security/package-info.java": {
@@ -3127,6 +3175,12 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with microserv
   "src/main/java/com/mycompany/myapp/web/rest/ManagementInfoResource.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/web/rest/OptionsRequestFilter.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/web/rest/ResourceMethods.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/web/rest/SortValidator.java": {
     "stateCleared": "modified",
   },
@@ -3152,6 +3206,9 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with microserv
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/web/rest/errors/Problem.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/web/rest/errors/ProblemException.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/web/rest/errors/RelatedEntityNotFoundException.java": {
@@ -3384,19 +3441,7 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with microserv
   "src/main/java/com/mycompany/myapp/config/LocalDateProvider.java": {
     "stateCleared": "modified",
   },
-  "src/main/java/com/mycompany/myapp/config/MongockConfiguration.java": {
-    "stateCleared": "modified",
-  },
   "src/main/java/com/mycompany/myapp/config/ProxyConfigurationCheck.java": {
-    "stateCleared": "modified",
-  },
-  "src/main/java/com/mycompany/myapp/config/dbmigrations/ChangeUnitsList.java": {
-    "stateCleared": "modified",
-  },
-  "src/main/java/com/mycompany/myapp/config/dbmigrations/InitialSetupMigration.java": {
-    "stateCleared": "modified",
-  },
-  "src/main/java/com/mycompany/myapp/config/dbmigrations/package-info.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/config/package-info.java": {
@@ -3427,6 +3472,12 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with microserv
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/security/SecurityHeaders.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/security/oauth2/ClaimsSecurityIdentityAugmentor.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/security/oauth2/package-info.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/security/package-info.java": {
@@ -3462,6 +3513,12 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with microserv
   "src/main/java/com/mycompany/myapp/web/rest/ManagementInfoResource.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/web/rest/OptionsRequestFilter.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/web/rest/ResourceMethods.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/web/rest/SortValidator.java": {
     "stateCleared": "modified",
   },
@@ -3487,6 +3544,9 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with microserv
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/web/rest/errors/Problem.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/web/rest/errors/ProblemException.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/web/rest/errors/RelatedEntityNotFoundException.java": {
@@ -3719,10 +3779,16 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > with some entities
   "src/main/java/com/mycompany/myapp/package-info.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/repository/AuthorityRepository.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/repository/EntityQueries.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/repository/EntityRepository.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/repository/UserRepository.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/repository/package-info.java": {
@@ -3752,10 +3818,10 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > with some entities
   "src/main/java/com/mycompany/myapp/security/SecurityHeaders.java": {
     "stateCleared": "modified",
   },
-  "src/main/java/com/mycompany/myapp/security/UserNotActivatedException.java": {
+  "src/main/java/com/mycompany/myapp/security/SecurityUtils.java": {
     "stateCleared": "modified",
   },
-  "src/main/java/com/mycompany/myapp/security/UsernameNotFoundException.java": {
+  "src/main/java/com/mycompany/myapp/security/jwt/SecretKeyCallerPrincipalFactory.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/security/jwt/TokenProvider.java": {
@@ -3800,6 +3866,9 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > with some entities
   "src/main/java/com/mycompany/myapp/service/criteria/package-info.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/service/dto/AdminUserDTO.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/service/dto/EntityDTO.java": {
     "stateCleared": "modified",
   },
@@ -3842,6 +3911,15 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > with some entities
   "src/main/java/com/mycompany/myapp/web/rest/ManagementInfoResource.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/web/rest/OptionsRequestFilter.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/web/rest/PublicUserResource.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/web/rest/ResourceMethods.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/web/rest/SortValidator.java": {
     "stateCleared": "modified",
   },
@@ -3851,13 +3929,13 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > with some entities
   "src/main/java/com/mycompany/myapp/web/rest/UserResource.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/web/rest/errors/AccountResourceException.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/web/rest/errors/BadRequestAlertException.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/web/rest/errors/EmailAlreadyUsedException.java": {
-    "stateCleared": "modified",
-  },
-  "src/main/java/com/mycompany/myapp/web/rest/errors/EmailNotFoundException.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/web/rest/errors/ErrorConstants.java": {
@@ -3885,6 +3963,9 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > with some entities
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/web/rest/errors/Problem.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/web/rest/errors/ProblemException.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/web/rest/errors/RelatedEntityNotFoundException.java": {
@@ -3929,9 +4010,6 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > with some entities
   "src/main/java/com/mycompany/myapp/web/util/package-info.java": {
     "stateCleared": "modified",
   },
-  "src/main/resources/META-INF/resources/publicKey.pem": {
-    "stateCleared": "modified",
-  },
   "src/main/resources/application-secret-samples.properties": {
     "stateCleared": "modified",
   },
@@ -3966,12 +4044,6 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > with some entities
     "stateCleared": "modified",
   },
   "src/main/resources/i18n/messages_en.properties": {
-    "stateCleared": "modified",
-  },
-  "src/main/resources/jwt/privateKey.pem": {
-    "stateCleared": "modified",
-  },
-  "src/main/resources/resources-config.json": {
     "stateCleared": "modified",
   },
   "src/main/resources/templates/mail/activationEmail.html": {
