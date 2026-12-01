@@ -1,0 +1,110 @@
+<%#
+ Copyright 2020-2026 the original author or authors from the JHipster project.
+
+ This file is part of the JHipster project, see https://www.jhipster.tech/
+ for more information.
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+-%>
+package <%= packageName %>.web.rest.errors;
+
+import static <%= packageName %>.TestUtil.asAdmin;
+import static <%= packageName %>.TestUtil.problem;
+import static org.assertj.core.api.Assertions.assertThat;
+
+<%_ if (authenticationTypeOauth2) { _%>
+import <%= packageName %>.infrastructure.MockOidcServerTestResource;
+import io.quarkus.test.common.QuarkusTestResource;
+<%_ } _%>
+import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.response.Response;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.POST;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.core.MediaType;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Tests of the problems of the errors no route of the application makes on purpose: a response that cannot be written
+ * and a {@code Content-Type} that is not a media type.
+ */
+@QuarkusTest
+<%_ if (authenticationTypeOauth2) { _%>
+@QuarkusTestResource(MockOidcServerTestResource.class)
+<%_ } _%>
+public class ExceptionTranslatorTest {
+
+    @Test
+    public void responseThatCannotBeWrittenIsAnInternalServerError() {
+        Response response = asAdmin().get("/api/exception-translator-test/unwritable");
+
+        assertThat(response.statusCode()).isEqualTo(500);
+        assertThat(response.contentType()).startsWith("application/problem+json");
+        assertThat(problem(response).get("message")).isEqualTo("error.http.500");
+    }
+
+    @Test
+    public void contentTypeThatIsNotAMediaTypeIsUnsupportedOnARouteOfAnyType() {
+        Response response = asAdmin().header("Content-Type", "nonsense").body("text".getBytes()).post("/api/exception-translator-test/any");
+
+        assertThat(response.statusCode()).isEqualTo(415);
+        assertThat(problem(response).get("message")).isEqualTo("error.http.415");
+    }
+
+    @Test
+    public void mediaTypeIsReadOnARouteOfAnyType() {
+        Response response = asAdmin().header("Content-Type", "text/plain").body("text".getBytes()).post("/api/exception-translator-test/any");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.asString()).isEqualTo("text");
+    }
+
+    @Test
+    public void contentTypeWithoutBodyIsNotRead() {
+        Response response = asAdmin().header("Content-Type", "nonsense").get("/api/exception-translator-test/unwritable/none");
+
+        assertThat(response.statusCode()).isEqualTo(204);
+    }
+
+    /** A value whose JSON cannot be written. */
+    public static class Unwritable {
+
+        public String getValue() {
+            throw new IllegalStateException("not loaded");
+        }
+    }
+
+    /** The routes of the tests. */
+    @Path("/api/exception-translator-test")
+    public static class ExceptionTranslatorTestResource {
+
+        @GET
+        @Path("/unwritable")
+        @Produces(MediaType.APPLICATION_JSON)
+        public Unwritable unwritable() {
+            return new Unwritable();
+        }
+
+        @GET
+        @Path("/unwritable/none")
+        public void none() {}
+
+        @POST
+        @Path("/any")
+        @Produces(MediaType.TEXT_PLAIN)
+        public String any(String body) {
+            return body;
+        }
+    }
+}

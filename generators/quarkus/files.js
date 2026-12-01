@@ -133,6 +133,9 @@ export const serverFiles = {
                 'web/rest/errors/UnreadableBodyException.java',
             ],
         }),
+        javaTestPackageTemplatesBlock({
+            templates: ['web/rest/errors/ExceptionTranslatorTest.java'],
+        }),
     ],
     serverJavaWeb: [
         javaMainPackageTemplatesBlock({
@@ -142,6 +145,8 @@ export const serverFiles = {
                 // The methods of each path, in the Allow header of OPTIONS and of a method a path does not have
                 'web/rest/ResourceMethods.java',
                 'web/rest/OptionsRequestFilter.java',
+                // A body whose Content-Type is not a media type, on any route
+                'web/rest/ContentTypeRequestFilter.java',
             ],
         }),
         // The pages, the sort, the ids and the patches of the entities

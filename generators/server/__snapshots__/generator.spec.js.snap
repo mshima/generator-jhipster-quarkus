@@ -260,6 +260,9 @@ exports[`SubGenerator server of quarkus JHipster blueprint > run > should succee
   "src/main/java/com/mycompany/myapp/web/rest/AuthorityResource.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/web/rest/ContentTypeRequestFilter.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/web/rest/ManagementHealthResource.java": {
     "stateCleared": "modified",
   },
@@ -459,6 +462,9 @@ exports[`SubGenerator server of quarkus JHipster blueprint > run > should succee
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/web/rest/UserResourceTest.java": {
+    "stateCleared": "modified",
+  },
+  "src/test/java/com/mycompany/myapp/web/rest/errors/ExceptionTranslatorTest.java": {
     "stateCleared": "modified",
   },
   "src/test/resources/i18n/messages_en.properties": {

@@ -61,6 +61,8 @@ import org.jboss.resteasy.reactive.server.ServerExceptionMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.core.JacksonException;
+import tools.jackson.core.JsonGenerator;
+import tools.jackson.core.exc.StreamWriteException;
 
 /**
  * Translates the exceptions of the REST layer into problems of the API (RFC 9457), with the body and the headers the
@@ -180,6 +182,10 @@ public class ExceptionTranslator {
 
     @ServerExceptionMapper
     public Response unreadable(JacksonException exception, UriInfo uriInfo) {
+        if (exception != null && isWriting(exception)) {
+            // A response the application cannot write is an error of the application, not of the request
+            return unexpected(exception, uriInfo);
+        }
         return Problem.of(400).detail(ErrorConstants.UNREADABLE_DETAIL).path(path(uriInfo)).toResponse();
     }
 
@@ -346,6 +352,11 @@ public class ExceptionTranslator {
             }
         }
         return "Failed to convert a parameter of the request";
+    }
+
+    /** Whether an error of JSON happened writing a response, not reading a request. */
+    private static boolean isWriting(JacksonException exception) {
+        return exception instanceof StreamWriteException || exception.processor() instanceof JsonGenerator;
     }
 
     private static boolean causedBy(Throwable exception, Class<? extends Throwable> type) {
