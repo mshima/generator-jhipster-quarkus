@@ -651,6 +651,23 @@ _%>
         assertThat(count()).isEqualTo(databaseSizeBeforeTest);
     }
   <%_ } _%>
+  <%_ for (const relationship of requiredRelationships.filter(relationship => relationship.id && !validatedRelationships.includes(relationship))) { _%>
+
+    @Test
+    public void create<%= entityClass %>Without<%= relationship.propertyNameCapitalized %>() {
+        int databaseSizeBeforeTest = count();
+        Map<String, Object> body = createEntity();
+        body.remove("<%= relationship.propertyName %>");
+
+        // The id of a new <%= entityInstance %> is the one of its <%= relationship.propertyName %>: refused without it
+        Response response = create(body);
+
+        assertThat(response.statusCode()).as(response.asString()).isEqualTo(400);
+        assertThat(problem(response).get("message")).isEqualTo("error.null");
+        assertThat(response.header("X-" + applicationName + "-error")).isEqualTo("error.null");
+        assertThat(count()).isEqualTo(databaseSizeBeforeTest);
+    }
+  <%_ } _%>
   <%_ if (unknownRelationship) { _%>
 
     @Test

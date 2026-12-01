@@ -191,6 +191,12 @@ public class <%= entityClass %>Resource {
             throw new BadRequestAlertException("A new <%= entityInstance %> cannot already have an ID", ENTITY_NAME, "idexists");
         }
   <%_ } _%>
+  <%_ for (const relationship of quarkusRelationships.filter(relationship => relationship.required)) { _%>
+        if (<%= r %>.<%= relationship.getter %>() == null) {
+            // The id of a new <%= entityInstance %> is the one of its <%= relationship.propertyName %>
+            throw new BadRequestAlertException("Invalid association value provided", ENTITY_NAME, "null");
+        }
+  <%_ } _%>
   <%_ if (quarkusViaService) { _%>
         <%= R %> result = <%= service %>.save(<%= r %>);
   <%_ } else if (dtoMapstruct) { _%>
