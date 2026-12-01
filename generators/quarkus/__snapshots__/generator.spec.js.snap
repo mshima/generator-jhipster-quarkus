@@ -1697,6 +1697,9 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with gateway-o
   "src/main/java/com/mycompany/myapp/security/BearerChallenge.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/security/CsrfFilter.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/security/ProblemAuthenticationChallenge.java": {
     "stateCleared": "modified",
   },
@@ -1881,6 +1884,9 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with gateway-o
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/security/oauth2/AccessTokenTest.java": {
+    "stateCleared": "modified",
+  },
+  "src/test/java/com/mycompany/myapp/security/oauth2/LoginCookieCsrfTest.java": {
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/web/rest/AccountResourceTest.java": {
@@ -2086,6 +2092,9 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with gateway-o
   "src/main/java/com/mycompany/myapp/security/BearerChallenge.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/security/CsrfFilter.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/security/ProblemAuthenticationChallenge.java": {
     "stateCleared": "modified",
   },
@@ -2270,6 +2279,9 @@ exports[`SubGenerator quarkus of quarkus JHipster blueprint > run with gateway-o
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/security/oauth2/AccessTokenTest.java": {
+    "stateCleared": "modified",
+  },
+  "src/test/java/com/mycompany/myapp/security/oauth2/LoginCookieCsrfTest.java": {
     "stateCleared": "modified",
   },
   "src/test/java/com/mycompany/myapp/web/rest/AccountResourceTest.java": {

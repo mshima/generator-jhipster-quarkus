@@ -70,6 +70,11 @@ export default class extends BaseApplicationGenerator {
                             templates: ['infrastructure/MockOidcServerTestResource.java', 'security/oauth2/AccessTokenTest.java'],
                         }),
                         javaTestPackageTemplatesBlock({
+                            // The login of the browser through the provider: the CSRF token of its changes
+                            condition: ctx => ctx.authenticationTypeOauth2 && !ctx.applicationTypeMicroservice,
+                            templates: ['security/oauth2/LoginCookieCsrfTest.java'],
+                        }),
+                        javaTestPackageTemplatesBlock({
                             condition: ctx => ctx.authenticationTypeOauth2 && ctx.generateAuthenticationApi,
                             templates: ['web/rest/AccountResourceTest_oauth2.java', 'web/rest/LogoutResourceTest.java'],
                         }),

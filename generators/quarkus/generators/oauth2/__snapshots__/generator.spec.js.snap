@@ -26,6 +26,9 @@ exports[`SubGenerator quarkus:oauth2 of quarkus JHipster blueprint > run > shoul
   "src/test/java/com/mycompany/myapp/security/oauth2/AccessTokenTest.java": {
     "stateCleared": "modified",
   },
+  "src/test/java/com/mycompany/myapp/security/oauth2/LoginCookieCsrfTest.java": {
+    "stateCleared": "modified",
+  },
   "src/test/java/com/mycompany/myapp/web/rest/AccountResourceTest.java": {
     "stateCleared": "modified",
   },

@@ -37,6 +37,12 @@ import java.util.UUID;
  * data carries the token of the cookie {@code XSRF-TOKEN} in the header {@code X-XSRF-TOKEN}, which only a page of the
  * application can read, else it is refused with {@code 403} and no body, before the authentication and the routing.
  * The same token serves several requests.
+<%_ if (authenticationTypeOauth2) { _%>
+ * <p>
+ * A request is checked when it carries the cookie of the login through the provider ({@code q_session}, and its
+ * parts), which the browser sends by itself. A request without it is not: a bearer token or an anonymous request has
+ * no credential a browser sends by itself, and a client of the API sends no CSRF token.
+<%_ } _%>
 <%_ if (authenticationTypeSession) { _%>
  * <p>
  * Every change is checked: the ones of a session, and the ones without session (the login, the registration, the
@@ -44,7 +50,7 @@ import java.util.UUID;
  * the application: a request with one is checked like any other.
 <%_ } _%>
  * <p>
- * The answer of the API to a request without the cookie gives it: the clients read it before their first change. Only
+ * The answer of the API to a request without the cookie gives it<% if (authenticationTypeOauth2) { %>, when the request carries the cookie of the login<% } %>: the clients read it before their first change. Only
  * the API, whose answers no cache keeps, gives it: never a file of the client a shared cache may keep. Its attributes
  * are the ones of the login cookie: {@code Secure} when the request reached the application by HTTPS (on its own
  * connection or through a proxy the deployment declared), so that over plain HTTP the two are sent alike.
@@ -58,6 +64,11 @@ public class CsrfFilter {
     public static final String COOKIE_NAME = "XSRF-TOKEN";
 
     public static final String HEADER_NAME = "X-XSRF-TOKEN";
+<%_ if (authenticationTypeOauth2) { _%>
+
+    /** The cookies of the login through the provider: q_session, and q_session_at and q_session_rt when split. */
+    private static final String LOGIN_COOKIE_PREFIX = "q_session";
+<%_ } _%>
 
     private static final Set<HttpMethod> SAFE_METHODS = Set.of(HttpMethod.GET, HttpMethod.HEAD, HttpMethod.OPTIONS, HttpMethod.TRACE);
 
@@ -68,7 +79,7 @@ public class CsrfFilter {
     private void filter(RoutingContext context) {
         HttpServerRequest request = context.request();
         String path = request.path();
-        if (path != null && path.startsWith("/api/") && request.getCookie(COOKIE_NAME) == null) {
+        if (path != null && path.startsWith("/api/") && request.getCookie(COOKIE_NAME) == null<% if (authenticationTypeOauth2) { %> && isChecked(request)<% } %>) {
             context.addHeadersEndHandler(ignored -> giveToken(request, context.response()));
         }
         if (!SAFE_METHODS.contains(request.method()) && isChecked(request) && !hasToken(request)) {
@@ -80,7 +91,15 @@ public class CsrfFilter {
 
     /** Whether the CSRF token of a request that changes data is checked. */
     private static boolean isChecked(HttpServerRequest request) {
+<%_ if (authenticationTypeOauth2) { _%>
+        // The cookie of the login through the provider, whole or split in parts
+        return request
+            .cookies()
+            .stream()
+            .anyMatch(cookie -> cookie.getName().startsWith(LOGIN_COOKIE_PREFIX));
+<%_ } else { _%>
         return true;
+<%_ } _%>
     }
 
     private static boolean hasToken(HttpServerRequest request) {

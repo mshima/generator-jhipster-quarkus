@@ -91,8 +91,8 @@ export const serverFiles = {
             templates: ['security/BearerChallenge.java', 'security/ProtectedResourceMetadataFilter.java'],
         }),
         javaMainPackageTemplatesBlock({
-            // The login by a cookie: the CSRF token of its changes
-            condition: ctx => ctx.authenticationTypeSession,
+            // The login by a cookie, the session or the provider's in a monolith: the CSRF token of its changes
+            condition: ctx => ctx.authenticationTypeSession || (ctx.authenticationTypeOauth2 && !ctx.applicationTypeMicroservice),
             templates: ['security/CsrfFilter.java'],
         }),
         javaTestPackageTemplatesBlock({

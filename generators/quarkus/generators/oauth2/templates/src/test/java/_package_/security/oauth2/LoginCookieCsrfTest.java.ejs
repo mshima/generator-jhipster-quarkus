@@ -1,0 +1,113 @@
+<%#
+ Copyright 2020-2026 the original author or authors from the JHipster project.
+
+ This file is part of the JHipster project, see https://www.jhipster.tech/
+ for more information.
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+-%>
+package <%= packageName %>.security.oauth2;
+
+import static <%= packageName %>.TestUtil.asAdmin;
+import static io.restassured.RestAssured.given;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import <%= packageName %>.infrastructure.MockOidcServerTestResource;
+import <%= packageName %>.security.CsrfFilter;
+import io.quarkus.test.common.QuarkusTestResource;
+import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.response.Response;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Tests of the CSRF check of the login through the provider ({@link CsrfFilter}): a change that carries the cookie of
+ * the login carries the token of the cookie {@code XSRF-TOKEN} in the header {@code X-XSRF-TOKEN}, else it is refused
+ * with {@code 403} and no body; a request without the cookie of the login, a bearer token or an anonymous one, is not
+ * checked.
+ */
+@QuarkusTest
+@QuarkusTestResource(MockOidcServerTestResource.class)
+public class LoginCookieCsrfTest {
+
+    /** The cookie of the login through the provider, as the browser sends it. */
+    private static final String LOGIN_COOKIE = "q_session";
+
+    private static final String TOKEN = "csrf-of-the-test";
+
+    private static Optional<String> csrfCookie(Response response) {
+        return response
+            .headers()
+            .getValues("Set-Cookie")
+            .stream()
+            .filter(cookie -> cookie.startsWith(CsrfFilter.COOKIE_NAME + "="))
+            .findFirst();
+    }
+
+    private static void assertRefused(Response response, String name) {
+        assertThat(response.statusCode()).as(name).isEqualTo(403);
+        assertThat(response.asString()).as(name).isEmpty();
+    }
+
+    @Test
+    public void withTheLoginCookieAndWithoutTheCsrfTokenIsForbidden() {
+        assertRefused(asAdmin().cookie(LOGIN_COOKIE, "login").delete("/api/nothing"), "without the token");
+        assertRefused(
+            asAdmin()
+                .cookie(LOGIN_COOKIE, "login")
+                .cookie(CsrfFilter.COOKIE_NAME, TOKEN)
+                .header(CsrfFilter.HEADER_NAME, "wrong")
+                .delete("/api/nothing"),
+            "a wrong header"
+        );
+        assertRefused(
+            asAdmin().cookie(LOGIN_COOKIE, "login").header(CsrfFilter.HEADER_NAME, TOKEN).delete("/api/nothing"),
+            "the header only"
+        );
+        assertRefused(
+            asAdmin()
+                .cookie(LOGIN_COOKIE + "_at", "login")
+                .contentType("application/json")
+                .body("{}")
+                .post("/api/nothing"),
+            "a part of the login cookie"
+        );
+    }
+
+    @Test
+    public void withTheLoginCookieAndTheCsrfTokenPasses() {
+        Response response = asAdmin()
+            .cookie(LOGIN_COOKIE, "login")
+            .cookie(CsrfFilter.COOKIE_NAME, TOKEN)
+            .header(CsrfFilter.HEADER_NAME, TOKEN)
+            .delete("/api/nothing");
+
+        assertThat(response.statusCode()).isEqualTo(404);
+    }
+
+    @Test
+    public void withoutTheLoginCookieIsNotChecked() {
+        assertThat(asAdmin().delete("/api/nothing").statusCode()).as("a bearer token").isEqualTo(404);
+        assertThat(given().delete("/api/nothing").statusCode()).as("anonymous").isEqualTo(401);
+    }
+
+    @Test
+    public void theCsrfCookieIsGivenToTheLoginOnly() {
+        assertThat(csrfCookie(asAdmin().cookie(LOGIN_COOKIE, "login").get("/api/nothing"))).hasValueSatisfying(cookie ->
+            assertThat(cookie).doesNotContainIgnoringCase("HttpOnly").doesNotContainIgnoringCase("Secure").contains("Path=/")
+        );
+        assertThat(csrfCookie(asAdmin().get("/api/nothing"))).isEmpty();
+        assertThat(csrfCookie(given().cookie(LOGIN_COOKIE, "login").get("/management/info"))).isEmpty();
+        assertThat(csrfCookie(asAdmin().cookie(LOGIN_COOKIE, "login").cookie(CsrfFilter.COOKIE_NAME, TOKEN).get("/api/nothing"))).isEmpty();
+    }
+}
