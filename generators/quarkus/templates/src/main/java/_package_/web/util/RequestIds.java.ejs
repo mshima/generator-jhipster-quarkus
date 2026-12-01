@@ -1,0 +1,71 @@
+<%#
+ Copyright 2020-2026 the original author or authors from the JHipster project.
+
+ This file is part of the JHipster project, see https://www.jhipster.tech/
+ for more information.
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+-%>
+package <%= packageName %>.web.util;
+
+import java.nio.charset.StandardCharsets;
+
+/**
+ * The ids of the records in the URLs of the API.
+ */
+public final class RequestIds {
+
+    private RequestIds() {}
+
+    /**
+     * Whether an id a caller gives fits in a segment of a path, the one of the URL of its record: not empty, not
+     * {@code .} nor {@code ..}, and without {@code /}, {@code \}, {@code %}, {@code ;} or a control character, which
+     * the firewall refuses in a URL. What only needs to be encoded (a space, {@code ?}, {@code #}) fits.
+     *
+     * @param id the id.
+     * @return whether it fits.
+     */
+    public static boolean isPathSegment(String id) {
+        if (id == null || id.isEmpty() || id.equals(".") || id.equals("..")) {
+            return false;
+        }
+        for (int i = 0; i < id.length(); i++) {
+            char c = id.charAt(i);
+            if (c == '/' || c == '\\' || c == '%' || c == ';' || c <= 0x1F || (c >= 0x7F && c <= 0x9F)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * The location of a record: the path of its list and its id, encoded.
+     *
+     * @param path the path of the list, like {@code /api/authors}.
+     * @param id the id of the record.
+     * @return the location.
+     */
+    public static String location(String path, Object id) {
+        StringBuilder location = new StringBuilder(path).append('/');
+        for (byte b : String.valueOf(id).getBytes(StandardCharsets.UTF_8)) {
+            char c = (char) (b & 0xFF);
+            if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || "-._~!$&'()*+,=:@".indexOf(c) >= 0) {
+                location.append(c);
+            } else {
+                location.append('%').append(Character.toUpperCase(Character.forDigit((b >> 4) & 0xF, 16)));
+                location.append(Character.toUpperCase(Character.forDigit(b & 0xF, 16)));
+            }
+        }
+        return location.toString();
+    }
+}

@@ -51,7 +51,7 @@
                     idValueTransformer = '.toString()';
                 }
             _%>
-            .body("id", hasItem(<%= restInstance %>.id<%= idValueTransformer %>))
+            .body("id", hasItem(<%= restInstance %>.<%= primaryKey.propertySupplierName %>()<%= idValueTransformer %>))
             <%_ for (const field of fields.filter(field => !field.id)) {
                 const fieldName = field.fieldName;
                 const fieldType = field.fieldType;

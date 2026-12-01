@@ -72,6 +72,8 @@ quarkus.datasource.jdbc.max-size=8
 quarkus.datasource.jdbc.min-size=2
 quarkus.hibernate-orm.schema-management.strategy=none
 quarkus.hibernate-orm.log.sql=false
+# A page is read by its ids, never by paginating a fetch of a collection in memory
+quarkus.hibernate-orm.query.fail-on-pagination-over-collection-fetch=true
 quarkus.hibernate-orm.implicit-naming-strategy=<%=packageName%>.config.hibernate.JHipsterCompatibleImplicitNamingStrategy
 quarkus.hibernate-orm.physical-naming-strategy=<%=packageName%>.config.hibernate.JHipsterCompatiblePhysicalNamingStrategy
 quarkus.hibernate-orm.second-level-caching-enabled=<%= enableHibernateCache %>
@@ -90,6 +92,9 @@ quarkus.mongodb.database=<%= baseName %>
 <%_ if (databaseType === 'sql') { _%>
 quarkus.liquibase.change-log=config/liquibase/master.xml
 quarkus.liquibase.migrate-at-start=true
+# The fake data of the entities only in development, as the JHipster reference application
+%dev.quarkus.liquibase.contexts=dev,faker
+%prod.quarkus.liquibase.contexts=prod
 %test.quarkus.liquibase.contexts=test
 <%_ if (prodDatabaseType !== devDatabaseType) { _%>
 %test.quarkus.datasource.jdbc.url=jdbc:h2:mem:test;MODE=LEGACY

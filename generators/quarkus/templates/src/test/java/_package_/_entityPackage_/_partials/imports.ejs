@@ -34,12 +34,12 @@ import <%=packageName%>.infrastructure.MockOidcServerTestResource;
 import io.quarkus.test.common.QuarkusTestResource;
 <%_ } _%>
 <%_ if (!dtoMapstruct) { _%>
-import <%= packageName %>.domain.<%= entityClass %>;
+import <%= entityAbsoluteClass %>;
 <%_ } else { _%>
-import <%= packageName %>.service.dto.<%= dtoClass %>;
+import <%= entityAbsolutePackage %>.service.dto.<%= dtoClass %>;
 <%_ } _%>
 <%_ for (const enumField of fields.filter(field => !field.transient && field.fieldIsEnum)) { _%>
-import <%= packageName %>.domain.enumeration.<%= enumField.fieldType %>;
+import <%= entityAbsolutePackage %>.domain.enumeration.<%= enumField.fieldType %>;
 <%_ } _%>
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.RestAssured;
@@ -77,12 +77,12 @@ import java.time.ZoneOffset;
     <%_ if (anyFieldIsLocalDate|| anyFieldIsZonedDateTime) { _%>
 import java.time.ZoneId;
     <%_ } _%>
+    <%_ if (anyFieldIsLocalTime) { _%>
+import java.time.LocalTime;
+    <%_ } _%>
     <%_ if (anyFieldIsInstant === true || anyFieldIsZonedDateTime === true) { _%>
 import java.time.temporal.ChronoUnit;
     <%_ } _%>
-    <%_ if (fieldsContainOwnerManyToMany) { _%>
-import java.util.ArrayList;
-    <%_ } _%>
-    <%_ if (anyFieldIsUUID === true) { _%>
+    <%_ if (anyFieldIsUUID === true || primaryKey.type === 'UUID') { _%>
 import java.util.UUID;
     <%_ } _%>

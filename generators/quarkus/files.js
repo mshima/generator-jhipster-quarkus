@@ -118,10 +118,32 @@ export const serverFiles = {
                 'web/rest/errors/Problem.java',
             ],
         }),
+        javaMainPackageTemplatesBlock({
+            condition: ctx => ctx.databaseTypeSql || ctx.databaseTypeMongodb,
+            templates: [
+                'web/rest/errors/InvalidCriteriaException.java',
+                'web/rest/errors/InvalidParameterException.java',
+                'web/rest/errors/RelatedEntityNotFoundException.java',
+                'web/rest/errors/UnreadableBodyException.java',
+            ],
+        }),
     ],
     serverJavaWeb: [
         javaMainPackageTemplatesBlock({
             templates: ['web/util/HeaderUtil.java', 'web/util/ResponseUtil.java'],
+        }),
+        // The pages, the sort, the ids and the patches of the entities
+        javaMainPackageTemplatesBlock({
+            condition: ctx => ctx.databaseTypeSql || ctx.databaseTypeMongodb,
+            templates: [
+                'domain/NotSortable.java',
+                'service/PageRequest.java',
+                'service/Paged.java',
+                'web/rest/SortValidator.java',
+                'web/util/MergePatch.java',
+                'web/util/PaginationUtil.java',
+                'web/util/RequestIds.java',
+            ],
         }),
         javaMainPackageTemplatesBlock({
             condition: generator => !generator.skipClient,

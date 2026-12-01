@@ -59,7 +59,7 @@
             .extract().as(LIST_OF_ENTITY_TYPE);
 
         assertThat(<%= restInstance %>List).hasSize(databaseSizeBeforeCreate + 1);
-        var test<%= restClass %> = <%= restInstance %>List.stream().filter(it -> <%= restInstance %>.id.equals(it.id)).findFirst().get();
+        var test<%= restClass %> = <%= restInstance %>List.stream().filter(it -> <%= restInstance %>.<%= primaryKey.propertySupplierName %>().equals(it.<%= primaryKey.propertySupplierName %>())).findFirst().get();
 <%- include('./object_verification', {...this, prefix: 'DEFAULT_'}); -%>
     }
 
@@ -79,7 +79,7 @@
             .size();
 
         // Create the <%= entityClass %> with an existing ID
-        <%= restInstance %>.id = <% if (databaseType === 'mongodb') { %>"1"<% } else { %>1L<% }%>;
+        <%= restInstance %>.<%= primaryKey.propertyConsumerName %>(<%- primaryKey.type === 'Long' ? '1L' : primaryKey.type === 'Integer' ? '1' : primaryKey.type === 'UUID' ? 'UUID.randomUUID()' : '"1"' %>);
 
         // An entity with an existing ID cannot be created, so this API call must fail
         given()

@@ -16,83 +16,83 @@
  See the License for the specific language governing permissions and
  limitations under the License.
 -%>
-package <%= packageName %>.service;
+<%_
+const R = restClass;
+const r = restInstance;
+const idType = primaryKey.type;
+const paginated = pagination !== 'no';
+const filtered = databaseTypeSql && jpaMetamodelFiltering;
+const listParams = [filtered ? 'Condition condition' : undefined, paginated ? 'PageRequest pageRequest' : undefined, quarkusEagerload ? 'boolean eagerload' : undefined].filter(Boolean).join(', ');
+_%>
+package <%= entityAbsolutePackage %>.service;
 
 <%_ if (dtoMapstruct) { _%>
-import <%= packageName %>.service.dto.<%= restClass %>;
+import <%= entityAbsolutePackage %>.service.dto.<%= dtoClass %>;
 <%_ } else { _%>
-import <%= packageName %>.domain.<%= restClass %>;
+import <%= entityAbsoluteClass %>;
 <%_ } _%>
-<%_ if (paginationAny) { _%>
-import io.quarkus.panache.common.Page;
+<%_ if (filtered) { _%>
+import <%= packageName %>.repository.EntityQueries.Condition;
 <%_ } _%>
-
-<%_ if (!paginationAny || fieldsContainNoOwnerOneToOne === true) { _%>
+<%_ if (paginated) { _%>
+import <%= packageName %>.service.PageRequest;
+import <%= packageName %>.service.Paged;
+<%_ } _%>
 import java.util.List;
-<%_ } _%>
 import java.util.Optional;
-<%_ if (databaseType === 'cassandra') { _%>
+<%_ if (idType === 'UUID') { _%>
 import java.util.UUID;
 <%_ } _%>
 
 /**
- * Service Interface for managing {@link <%= packageName %>.domain.<%= entityClass %>}.
+ * Service Interface for managing {@link <%= entityAbsoluteClass %>}.
  */
 public interface <%= entityClass %>Service {
-
     /**
-     * Save a <%= entityInstance %>.
+     * Save a new <%= entityInstance %>.
      *
-     * @param <%= restInstance %> the entity to save.
+     * @param <%= r %> the entity to save.
      * @return the persisted entity.
      */
-    <%= restClass %> persistOrUpdate(<%= restClass %> <%= restInstance %>);
+    <%= R %> save(<%= R %> <%= r %>);
 
     /**
-     * Delete the "id" <%= restInstance %>.
+     * Update a <%= entityInstance %>.
      *
-     * @param id the id of the entity.
+     * @param <%= r %> the entity to update.
+     * @return the persisted entity.
      */
-    void delete(<%= primaryKeyType %> id);
+    <%= R %> update(<%= R %> <%= r %>);
+<%_ if (paginated) { _%>
 
     /**
-     * Get all the <%= entityInstancePlural %>.
-    <%_ if (paginationAny) { _%>
-     * @param page the pagination information.
-    <%_ } _%>
+     * Get a page of the <%= entityInstancePlural %>.
+     *
+     * @return the page.
+     */
+    Paged<<%= R %>> findPage(<%= listParams %>);
+<%_ } else { _%>
+
+    /**
+     * Get all the <%= entityInstancePlural %>, in the order of their id.
+     *
      * @return the list of entities.
      */
-    public <% if(paginationAny) { %>Paged<<%= restClass %>><% } else { %> List<<%= restClass %>><% } %> findAll(<% if(paginationAny) { %>Page page<% } %>);
+    List<<%= R %>> findAll(<%= listParams %>);
+<%_ } _%>
 
     /**
-     * Get the "id" <%= restInstance %>.
+     * Get the "id" <%= entityInstance %>, with its relationships.
      *
      * @param id the id of the entity.
      * @return the entity.
      */
-    Optional<<%= restClass %>> findOne(<%= primaryKeyType %> id);
+    Optional<<%= R %>> findOne(<%= idType %> id);
 
-    <%_ for (idx in relationships) { _%>
-        <%_ if (relationships[idx].relationshipType === 'one-to-one' && relationships[idx].ownerSide !== true) { _%>
     /**
-     * Get all the <%= restClass %> where <%= relationships[idx].relationshipNameCapitalized %> is {@code null}.
+     * Delete the "id" <%= entityInstance %>.
      *
-     * @return the list of entities.
+     * @param id the id of the entity.
      */
-    List<<%= restClass %>> findAllWhere<%= relationships[idx].relationshipNameCapitalized %>IsNull();
-        <%_ } _%>
-    <%_ } _%>
-
-    <%_ if (fieldsContainOwnerManyToMany === true) { _%>
-    /**
-     * Get all the <%= entityInstancePlural %> with eager load of many-to-many relationships.
-    <%_ if (paginationAny) { _%>
-     * @param page the pagination information.
-    <%_ } _%>
-     * @return the list of entities.
-    */
-    public <% if(paginationAny) { %>Paged<<%= restClass %>><% } else { %> List<<%= restClass %>><% } %> findAllWithEagerRelationships(<% if(paginationAny) { %>Page page<% } %>);
-
-    <%_ } _%>
-
+    void delete(<%= idType %> id);
 }

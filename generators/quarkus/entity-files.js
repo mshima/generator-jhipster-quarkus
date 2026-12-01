@@ -21,40 +21,27 @@ import { javaMainPackageTemplatesBlock, javaTestPackageTemplatesBlock } from 'ge
 export const entityQuarkusFiles = {
     server: [
         javaMainPackageTemplatesBlock({
-            templates: ['_entityPackage_/domain/_persistClass_.java', '_entityPackage_/web/rest/_entityClass_Resource.java'],
-        }),
-        javaMainPackageTemplatesBlock({
-            condition: generator => generator.dataAccess === 'repository',
-            templates: ['_entityPackage_/repository/_entityClass_Repository.java'],
-        }),
-        javaMainPackageTemplatesBlock({
-            condition: generator => generator.paginationAny,
-            templates: ['_entityPackage_/service/Paged.java'],
-        }),
-        javaMainPackageTemplatesBlock({
-            condition: generator => generator.paginationAny,
-            templates: ['web/rest/vm/PageRequestVM.java', 'web/rest/vm/SortRequestVM.java', 'web/util/PaginationUtil.java'],
+            templates: ['_entityPackage_/web/rest/_entityClass_Resource.java'],
         }),
         javaTestPackageTemplatesBlock({
             templates: ['_entityPackage_/web/rest/_entityClass_ResourceTest.java'],
         }),
         javaMainPackageTemplatesBlock({
-            condition: generator => generator.service === 'serviceImpl' && !generator.embedded,
+            condition: generator => generator.service === 'serviceImpl',
             templates: ['_entityPackage_/service/_entityClass_Service.java', '_entityPackage_/service/impl/_entityClass_ServiceImpl.java'],
         }),
         javaMainPackageTemplatesBlock({
-            condition: generator => generator.service === 'serviceClass' && !generator.embedded,
+            condition: generator => generator.service === 'serviceClass',
             renameTo: (_data, file) => file.replace('service/impl', 'service').replace('Impl.java', '.java'),
             templates: ['_entityPackage_/service/impl/_entityClass_ServiceImpl.java'],
         }),
+        // The DTO and the mapper of the JHipster reference application
         javaMainPackageTemplatesBlock({
             condition: generator => generator.dtoMapstruct,
             templates: ['_entityPackage_/service/dto/_dtoClass_.java', '_entityPackage_/service/mapper/_entityClass_Mapper.java'],
         }),
         javaTestPackageTemplatesBlock({
-            condition: generator =>
-                generator.dtoMapstruct &&
-                (generator.databaseType === 'sql' || generator.databaseType === 'mongodb' || generator.databaseType === 'couchbase'),
+            condition: generator => generator.dtoMapstruct,
             templates: ['_entityPackage_/service/mapper/_entityClass_MapperTest.java'],
         }),
     ],

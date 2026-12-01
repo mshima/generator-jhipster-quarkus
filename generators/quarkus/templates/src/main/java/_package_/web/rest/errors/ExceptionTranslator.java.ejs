@@ -127,6 +127,32 @@ public class ExceptionTranslator {
     }
 
     @ServerExceptionMapper
+    public Response invalidCriteria(InvalidCriteriaException exception, UriInfo uriInfo) {
+        return Problem.of(400)
+            .type(ErrorConstants.CONSTRAINT_VIOLATION_TYPE)
+            .message(ErrorConstants.ERR_VALIDATION)
+            .detail(ErrorConstants.VALIDATION_DETAIL)
+            .fieldErrors(exception.getFieldErrors())
+            .path(path(uriInfo))
+            .toResponse();
+    }
+
+    @ServerExceptionMapper
+    public Response invalidParameter(InvalidParameterException exception, UriInfo uriInfo) {
+        return Problem.of(400).detail(exception.getMessage()).path(path(uriInfo)).toResponse();
+    }
+
+    @ServerExceptionMapper
+    public Response relatedEntityNotFound(RelatedEntityNotFoundException exception, UriInfo uriInfo) {
+        return dataIntegrityViolation(exception, uriInfo);
+    }
+
+    @ServerExceptionMapper
+    public Response unreadableBody(UnreadableBodyException exception, UriInfo uriInfo) {
+        return Problem.of(400).detail(ErrorConstants.UNREADABLE_DETAIL).path(path(uriInfo)).toResponse();
+    }
+
+    @ServerExceptionMapper
     public Response notFound(NotFoundException exception, UriInfo uriInfo) {
         if (exception.getCause() != null) {
             // A parameter of the path that is not of its type: the request is wrong, not the resource missing
@@ -223,6 +249,9 @@ public class ExceptionTranslator {
             }
             if (cause instanceof BadRequestAlertException badRequestAlert) {
                 return badRequestAlert(badRequestAlert, uriInfo);
+            }
+            if (cause instanceof RelatedEntityNotFoundException relatedEntityNotFound) {
+                return dataIntegrityViolation(relatedEntityNotFound, uriInfo);
             }
 <%_ if (databaseTypeSql) { _%>
             if (cause instanceof OptimisticLockException || cause instanceof StaleStateException) {

@@ -1,0 +1,68 @@
+<%#
+ Copyright 2020-2026 the original author or authors from the JHipster project.
+
+ This file is part of the JHipster project, see https://www.jhipster.tech/
+ for more information.
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+-%>
+package <%= packageName %>.web.rest.errors;
+
+import java.util.Locale;
+
+/**
+ * A parameter of the query of a request whose value is not of its type.
+ */
+public class InvalidParameterException extends RuntimeException {
+
+    private static final long serialVersionUID = 1L;
+
+    private final String name;
+
+    private final String value;
+
+    public InvalidParameterException(String name, String value) {
+        super("Failed to convert '" + name + "' with value: '" + value + "'");
+        this.name = name;
+        this.value = value;
+    }
+
+    public String getName() {
+        return name;
+    }
+
+    public String getValue() {
+        return value;
+    }
+
+    /**
+     * A boolean parameter: {@code true}, {@code false}, {@code on}, {@code off}, {@code yes}, {@code no}, {@code 1} or
+     * {@code 0}, whatever its case; absent or empty, its default.
+     *
+     * @param name the name of the parameter.
+     * @param value its value.
+     * @param defaultValue its default.
+     * @return its value.
+     * @throws InvalidParameterException for another value.
+     */
+    public static boolean booleanParameter(String name, String value, boolean defaultValue) {
+        if (value == null || value.isBlank()) {
+            return defaultValue;
+        }
+        return switch (value.trim().toLowerCase(Locale.ROOT)) {
+            case "true", "on", "yes", "1" -> true;
+            case "false", "off", "no", "0" -> false;
+            default -> throw new InvalidParameterException(name, value);
+        };
+    }
+}

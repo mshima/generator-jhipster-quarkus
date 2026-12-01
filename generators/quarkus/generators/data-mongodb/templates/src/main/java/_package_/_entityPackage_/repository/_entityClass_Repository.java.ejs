@@ -1,0 +1,235 @@
+<%#
+ Copyright 2020-2026 the original author or authors from the JHipster project.
+
+ This file is part of the JHipster project, see https://www.jhipster.tech/
+ for more information.
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+-%>
+<%_
+const idType = primaryKey.type;
+const idName = primaryKey.name;
+const instance = persistInstance;
+const otherRepositories = [...new Map(quarkusRelationships.filter(relationship => !relationship.builtIn && relationship.otherClass !== persistClass).map(relationship => [relationship.otherClass, relationship])).values()];
+const repositoryOf = relationship => (relationship.otherClass === persistClass ? 'this' : `${relationship.otherInstance}Repository`);
+_%>
+package <%= entityAbsolutePackage %>.repository;
+
+import <%= entityAbsoluteClass %>;
+<%_ for (const imported of quarkusRelatedClassImports) { _%>
+import <%= imported %>;
+<%_ } _%>
+<%_ for (const relationship of otherRepositories.filter(relationship => relationship.otherPackage !== entityAbsolutePackage)) { _%>
+import <%= relationship.otherPackage %>.repository.<%= relationship.otherClass %>Repository;
+<%_ } _%>
+<%_ if (primaryKey.autoGenerate) { _%>
+import <%= packageName %>.service.IdGenerator;
+<%_ } _%>
+import <%= packageName %>.service.PageRequest;
+import <%= packageName %>.service.Paged;
+<%_ if (quarkusRelationships.length > 0) { _%>
+import <%= packageName %>.web.rest.errors.RelatedEntityNotFoundException;
+<%_ } _%>
+import io.quarkus.mongodb.panache.PanacheMongoRepositoryBase;
+import io.quarkus.panache.common.Page;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
+<%_ if (quarkusRelationships.some(relationship => relationship.collection)) { _%>
+import java.util.HashSet;
+<%_ } _%>
+import java.util.List;
+import java.util.Optional;
+<%_ if (quarkusRelationships.some(relationship => relationship.collection)) { _%>
+import java.util.stream.Collectors;
+<%_ } _%>
+import org.bson.Document;
+
+/**
+ * The repository of the document {@link <%= persistClass %>}. A related record is kept by its id only: it is read again
+ * with the record, and a record refers to the related records that exist only.
+ */
+@ApplicationScoped
+public class <%= entityClass %>Repository implements PanacheMongoRepositoryBase<<%= persistClass %>, <%= idType %>> {
+<%_ if (primaryKey.autoGenerate) { _%>
+
+    @Inject
+    IdGenerator<String> idGenerator;
+<%_ } _%>
+<%_ for (const relationship of otherRepositories) { _%>
+
+    @Inject
+    <%= relationship.otherClass %>Repository <%= relationship.otherInstance %>Repository;
+<%_ } _%>
+
+    /**
+     * A record by its id, with its relationships.
+     *
+     * @param id the id.
+     * @return the record.
+     */
+    public Optional<<%= persistClass %>> findOneWithEagerRelationships(<%= idType %> id) {
+        return findByIdOptional(id).map(this::withRelationships);
+    }
+
+    /**
+     * The records, in the order of their id, with their relationships.
+     *
+     * @return the records.
+     */
+    public List<<%= persistClass %>> findAllWithRelationships() {
+        return find(new Document(), new Document("_id", 1)).list().stream().map(this::withRelationships).toList();
+    }
+
+    /**
+     * A page of the records, with their relationships.
+     *
+     * @param pageRequest the page, its sort validated.
+     * @return the page.
+     */
+    public Paged<<%= persistClass %>> findPage(PageRequest pageRequest) {
+        Document sort = new Document();
+        for (PageRequest.Order order : pageRequest.orders()) {
+            sort.append(column(order.property()), order.ascending() ? 1 : -1);
+        }
+        List<<%= persistClass %>> content = find(new Document(), sort)
+            .page(Page.of(pageRequest.page(), pageRequest.size()))
+            .list()
+            .stream()
+            .map(this::withRelationships)
+            .toList();
+        return new Paged<>(content, pageRequest.page(), pageRequest.size(), count());
+    }
+
+    /**
+     * Whether a record exists.
+     *
+     * @param id its id.
+     * @return whether it exists.
+     */
+    public boolean existsById(<%= idType %> id) {
+        return id != null && findByIdOptional(id).isPresent();
+    }
+
+    /**
+     * Saves a new record.
+     *
+     * @param <%= instance %> the record.
+     * @return the record saved, with its relationships.
+     * @throws RelatedEntityNotFoundException if it refers to a related record that does not exist.
+     */
+    public <%= persistClass %> saveNew(<%= persistClass %> <%= instance %>) {
+<%_ if (primaryKey.autoGenerate) { _%>
+        if (<%= instance %>.<%= primaryKey.propertySupplierName %>() == null) {
+            <%= instance %>.<%= primaryKey.propertyConsumerName %>(idGenerator.generate());
+        }
+<%_ } _%>
+        persist(withReferences(<%= instance %>));
+        return withRelationships(<%= instance %>);
+    }
+
+    /**
+     * Saves a record that exists.
+     *
+     * @param <%= instance %> the record.
+     * @return the record saved, with its relationships.
+     * @throws RelatedEntityNotFoundException if it refers to a related record that does not exist.
+     */
+    public <%= persistClass %> saveExisting(<%= persistClass %> <%= instance %>) {
+        update(withReferences(<%= instance %>));
+        return withRelationships(<%= instance %>);
+    }
+
+    /** The field of a property in the documents. */
+    private static String column(String property) {
+        if (property.equals("<%= idName %>")) {
+            return "_id";
+        }
+        int dot = property.indexOf('.');
+        return dot < 0 ? property : property.substring(0, dot) + "._id";
+    }
+
+    /** The record with each related record by its id only, which must exist. */
+    private <%= persistClass %> withReferences(<%= persistClass %> <%= instance %>) {
+<%_ for (const relationship of quarkusRelationships) { _%>
+  <%_ if (relationship.collection) { _%>
+        if (<%= instance %>.<%= relationship.getter %>() != null) {
+            <%= instance %>.<%= relationship.setter %>(
+                <%= instance %>.<%= relationship.getter %>()
+                    .stream()
+                    .map(related -> <%= relationship.otherInstance %>Reference(related == null ? null : related.<%= relationship.otherIdGetter %>))
+                    .collect(Collectors.toCollection(HashSet::new))
+            );
+        }
+  <%_ } else { _%>
+        if (<%= instance %>.<%= relationship.getter %>() != null) {
+            <%= instance %>.<%= relationship.setter %>(<%= relationship.otherInstance %>Reference(<%= instance %>.<%= relationship.getter %>().<%= relationship.otherIdGetter %>));
+        }
+  <%_ } _%>
+<%_ } _%>
+        return <%= instance %>;
+    }
+
+    /** The record with each related record read again. */
+    private <%= persistClass %> withRelationships(<%= persistClass %> <%= instance %>) {
+<%_ for (const relationship of quarkusRelationships) { _%>
+  <%_ if (relationship.collection) { _%>
+        if (<%= instance %>.<%= relationship.getter %>() != null) {
+            <%= instance %>.<%= relationship.setter %>(
+                <%= instance %>.<%= relationship.getter %>()
+                    .stream()
+                    .map(related -> <%= relationship.otherInstance %>Read(related))
+                    .collect(Collectors.toCollection(HashSet::new))
+            );
+        }
+  <%_ } else { _%>
+        if (<%= instance %>.<%= relationship.getter %>() != null) {
+            <%= instance %>.<%= relationship.setter %>(<%= relationship.otherInstance %>Read(<%= instance %>.<%= relationship.getter %>()));
+        }
+  <%_ } _%>
+<%_ } _%>
+        return <%= instance %>;
+    }
+<%_ for (const relationship of [...new Map(quarkusRelationships.map(relationship => [relationship.otherClass, relationship])).values()]) { _%>
+
+    /** A record of <%= relationship.otherClass %> by its id only, which must exist. */
+    private <%= relationship.otherClass %> <%= relationship.otherInstance %>Reference(Object id) {
+  <%_ if (relationship.builtIn) { _%>
+        if (id == null || <%= relationship.otherClass %>.findByIdOptional(id).isEmpty()) {
+            throw new RelatedEntityNotFoundException("<%= relationship.otherEntityName %>");
+        }
+        <%= relationship.otherClass %> reference = new <%= relationship.otherClass %>();
+        reference.<%= relationship.otherIdName %> = (<%= relationship.otherIdType %>) id;
+  <%_ } else { _%>
+        if (id == null || !<%= repositoryOf(relationship) %>.existsById((<%= relationship.otherIdType %>) id)) {
+            throw new RelatedEntityNotFoundException("<%= relationship.otherEntityName %>");
+        }
+        <%= relationship.otherClass %> reference = new <%= relationship.otherClass %>();
+        reference.<%= relationship.otherIdSetter %>((<%= relationship.otherIdType %>) id);
+  <%_ } _%>
+        return reference;
+    }
+
+    /** A related record of <%= relationship.otherClass %>, read again by its id. */
+    private <%= relationship.otherClass %> <%= relationship.otherInstance %>Read(<%= relationship.otherClass %> related) {
+        if (related == null || related.<%= relationship.otherIdGetter %> == null) {
+            return related;
+        }
+  <%_ if (relationship.builtIn) { _%>
+        Optional<<%= relationship.otherClass %>> found = <%= relationship.otherClass %>.findByIdOptional(related.<%= relationship.otherIdGetter %>);
+        return found.orElse(related);
+  <%_ } else { _%>
+        return <%= repositoryOf(relationship) %>.findByIdOptional(related.<%= relationship.otherIdGetter %>).orElse(related);
+  <%_ } _%>
+    }
+<%_ } _%>
+}

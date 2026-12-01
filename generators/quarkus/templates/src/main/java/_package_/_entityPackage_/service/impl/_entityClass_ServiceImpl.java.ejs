@@ -16,26 +16,148 @@
  See the License for the specific language governing permissions and
  limitations under the License.
 -%>
-package <%= packageName %>.service<% if (hasServiceImpl) { %>.impl<% } %>;
+<%_
+const R = restClass;
+const r = restInstance;
+const idType = primaryKey.type;
+const repository = `${entityInstance}Repository`;
+const mapper = `${entityInstance}Mapper`;
+const impl = service === 'serviceImpl';
+const className = impl ? `${entityClass}ServiceImpl` : `${entityClass}Service`;
+const paginated = pagination !== 'no';
+const filtered = databaseTypeSql && jpaMetamodelFiltering;
+const toRest = value => (dtoMapstruct ? `${mapper}.toDto(${value})` : value);
+const listParams = [filtered ? 'Condition condition' : undefined, paginated ? 'PageRequest pageRequest' : undefined, quarkusEagerload ? 'boolean eagerload' : undefined].filter(Boolean).join(', ');
+const condition = filtered ? 'condition' : 'Condition.none()';
+const eager = quarkusEagerload ? 'eagerload' : 'true';
+const override = impl ? '    @Override\n' : '';
+_%>
+package <%= entityAbsolutePackage %>.service<%= impl ? '.impl' : '' %>;
 
-<%- include('../../_partials/imperative/service/imports', this); -%>
+import <%= entityAbsoluteClass %>;
+import <%= entityAbsolutePackage %>.repository.<%= entityClass %>Repository;
+<%_ if (impl) { _%>
+import <%= entityAbsolutePackage %>.service.<%= entityClass %>Service;
+<%_ } _%>
+<%_ if (dtoMapstruct) { _%>
+import <%= entityAbsolutePackage %>.service.dto.<%= dtoClass %>;
+import <%= entityAbsolutePackage %>.service.mapper.<%= entityClass %>Mapper;
+<%_ } _%>
+<%_ if (databaseTypeSql) { _%>
+import <%= packageName %>.repository.EntityQueries.Condition;
+<%_ } _%>
+<%_ if (paginated) { _%>
+import <%= packageName %>.service.PageRequest;
+import <%= packageName %>.service.Paged;
+<%_ } _%>
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
+<%_ if (databaseTypeSql) { _%>
+import jakarta.transaction.Transactional;
+<%_ } _%>
+import java.util.List;
+import java.util.Optional;
+<%_ if (idType === 'UUID') { _%>
+import java.util.UUID;
+<%_ } _%>
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
+/**
+ * Service <%= impl ? 'Implementation ' : '' %>for managing {@link <%= entityAbsoluteClass %>}.
+ */
 @ApplicationScoped
-<%_ if (databaseType === 'sql') { _%>
+<%_ if (databaseTypeSql) { _%>
 @Transactional
 <%_ } _%>
-public class <%= serviceClassName %><% if (hasServiceImpl) { %> implements <%= entityClass %>Service<% } %> {
+public class <%= className %><%= impl ? ` implements ${entityClass}Service` : '' %> {
 
-    private final Logger log = LoggerFactory.getLogger(<%= serviceClassName %>.class);
-<%- include('../../_partials/imperative/common/inject', { ...this, viaService: false, constructorName: serviceClassName, queryService: false, isController: false}); -%>
+    private static final Logger LOG = LoggerFactory.getLogger(<%= className %>.class);
 
-<%- include('../../_partials/imperative/service/save', this); -%>
+    @Inject
+    <%= entityClass %>Repository <%= repository %>;
+<%_ if (dtoMapstruct) { _%>
 
-<%- include('../../_partials/imperative/service/delete', this); -%>
+    @Inject
+    <%= entityClass %>Mapper <%= mapper %>;
+<%_ } _%>
 
-<%- include('../../_partials/imperative/service/find', this); -%>
+    /**
+     * Save a new <%= entityInstance %>.
+     *
+     * @param <%= r %> the entity to save.
+     * @return the persisted entity.
+     */
+<%- override %>    public <%= R %> save(<%= R %> <%= r %>) {
+        LOG.debug("Request to save <%= entityClass %> : {}", <%= r %>);
+        return <%- toRest(`${repository}.saveNew(${dtoMapstruct ? `${mapper}.toEntity(${r})` : r})`) %>;
+    }
 
-<%- include('../../_partials/imperative/service/find_all', this); -%>
+    /**
+     * Update a <%= entityInstance %>.
+     *
+     * @param <%= r %> the entity to save.
+     * @return the persisted entity.
+     */
+<%- override %>    public <%= R %> update(<%= R %> <%= r %>) {
+        LOG.debug("Request to update <%= entityClass %> : {}", <%= r %>);
+        return <%- toRest(`${repository}.saveExisting(${dtoMapstruct ? `${mapper}.toEntity(${r})` : r})`) %>;
+    }
+<%_ if (paginated) { _%>
 
+    /**
+     * Get a page of the <%= entityInstancePlural %>.
+     *
+<%_ if (filtered) { _%>
+     * @param condition the condition of the criteria.
+<%_ } _%>
+     * @param pageRequest the page, its sort validated.
+<%_ if (quarkusEagerload) { _%>
+     * @param eagerload whether the relationships of each one are loaded with it.
+<%_ } _%>
+     * @return the page.
+     */
+<%- override %>    public Paged<<%= R %>> findPage(<%= listParams %>) {
+        LOG.debug("Request to get a page of <%= entityClassPlural %>");
+        return <%= repository %>.findPage(<%= databaseTypeSql ? `${condition}, pageRequest, ${eager}` : 'pageRequest' %>)<% if (dtoMapstruct) { %>.map(<%= mapper %>::toDto)<% } %>;
+    }
+<%_ } else { _%>
 
+    /**
+     * Get all the <%= entityInstancePlural %>, in the order of their id.
+     *
+<%_ if (filtered) { _%>
+     * @param condition the condition of the criteria.
+<%_ } _%>
+<%_ if (quarkusEagerload) { _%>
+     * @param eagerload whether the relationships of each one are loaded with it.
+<%_ } _%>
+     * @return the list of entities.
+     */
+<%- override %>    public List<<%= R %>> findAll(<%= listParams %>) {
+        LOG.debug("Request to get all <%= entityClassPlural %>");
+        return <%= repository %>.findAllWithRelationships(<%= databaseTypeSql ? `${condition}, ${eager}` : '' %>)<% if (dtoMapstruct) { %>.stream().map(<%= mapper %>::toDto).toList()<% } %>;
+    }
+<%_ } _%>
+
+    /**
+     * Get one <%= entityInstance %> by id, with its relationships.
+     *
+     * @param id the id of the entity.
+     * @return the entity.
+     */
+<%- override %>    public Optional<<%= R %>> findOne(<%= idType %> id) {
+        LOG.debug("Request to get <%= entityClass %> : {}", id);
+        return <%= repository %>.findOneWithEagerRelationships(id)<% if (dtoMapstruct) { %>.map(<%= mapper %>::toDto)<% } %>;
+    }
+
+    /**
+     * Delete the <%= entityInstance %> by id.
+     *
+     * @param id the id of the entity.
+     */
+<%- override %>    public void delete(<%= idType %> id) {
+        LOG.debug("Request to delete <%= entityClass %> : {}", id);
+        <%= repository %>.deleteById(id);
+    }
 }

@@ -1,0 +1,64 @@
+<%#
+ Copyright 2020-2026 the original author or authors from the JHipster project.
+
+ This file is part of the JHipster project, see https://www.jhipster.tech/
+ for more information.
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+-%>
+package <%= packageName %>.web.rest;
+
+import <%= packageName %>.service.PageRequest;
+import <%= packageName %>.web.rest.errors.BadRequestAlertException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * Validates the properties a request asks a list of an entity to be sorted by, against the ones the entity is sorted
+ * by: its own columns and the columns of an entity it is related to by a to-one relationship, one level only
+ * ({@code author.name}). A collection, a binary, a relationship alone, a deeper path, a property marked
+ * {@code @NotSortable} and a text that is not a property are refused with {@code 400 error.notsortable}.
+ * <p>
+ * A page has always a unique order: the id of the entity ends its sort, so that a record is in one page only.
+ */
+public final class SortValidator {
+
+    private SortValidator() {}
+
+    /**
+     * Checks the sort of a page and gives the page sorted by the id last.
+     *
+     * @param pageRequest the page the request asks.
+     * @param sortable the properties the entity is sorted by.
+     * @param idProperty the id of the entity.
+     * @param entityName the name of the entity in the error.
+     * @return the page, sorted by the id last.
+     * @throws BadRequestAlertException for a property the entity is not sorted by.
+     */
+    public static PageRequest checkSortable(PageRequest pageRequest, Set<String> sortable, String idProperty, String entityName) {
+        List<PageRequest.Order> orders = new ArrayList<>();
+        boolean byId = false;
+        for (PageRequest.Order order : pageRequest.orders()) {
+            if (!sortable.contains(order.property())) {
+                throw new BadRequestAlertException("Invalid sort property", entityName, "notsortable");
+            }
+            byId |= order.property().equals(idProperty);
+            orders.add(order);
+        }
+        if (!byId) {
+            orders.add(new PageRequest.Order(idProperty, true));
+        }
+        return pageRequest.withOrders(orders);
+    }
+}

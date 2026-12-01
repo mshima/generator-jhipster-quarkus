@@ -1,0 +1,187 @@
+<%#
+ Copyright 2020-2026 the original author or authors from the JHipster project.
+
+ This file is part of the JHipster project, see https://www.jhipster.tech/
+ for more information.
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+-%>
+<%_
+const idType = primaryKey.type;
+const idName = primaryKey.name;
+const instance = persistInstance;
+const quote = names => names.map(name => `"${name}"`).join(', ');
+_%>
+package <%= entityAbsolutePackage %>.repository;
+
+import <%= entityAbsoluteClass %>;
+<%_ for (const imported of quarkusRelatedClassImports) { _%>
+import <%= imported %>;
+<%_ } _%>
+<%_ if (entityAbsolutePackage !== packageName) { _%>
+import <%= packageName %>.repository.EntityQueries;
+<%_ } _%>
+import <%= packageName %>.repository.EntityQueries.Condition;
+import <%= packageName %>.service.PageRequest;
+import <%= packageName %>.service.Paged;
+<%_ if (quarkusRelationships.length > 0) { _%>
+import <%= packageName %>.web.rest.errors.RelatedEntityNotFoundException;
+<%_ } _%>
+import io.quarkus.hibernate.orm.panache.PanacheRepositoryBase;
+import jakarta.enterprise.context.ApplicationScoped;
+<%_ if (quarkusRelationships.some(relationship => relationship.collection)) { _%>
+import java.util.HashSet;
+<%_ } _%>
+import java.util.List;
+import java.util.Optional;
+<%_ if (idType === 'UUID') { _%>
+import java.util.UUID;
+<%_ } _%>
+<%_ if (quarkusRelationships.some(relationship => relationship.collection)) { _%>
+import java.util.stream.Collectors;
+<%_ } _%>
+
+/**
+ * The repository of the entity {@link <%= persistClass %>}: its queries, with the relationships it writes, and its saves,
+ * which refer to the related records that exist only.
+ */
+@ApplicationScoped
+public class <%= entityClass %>Repository implements PanacheRepositoryBase<<%= persistClass %>, <%= idType %>> {
+
+    /** The relationships loaded with a record, one record each. */
+    private static final List<String> TO_ONE_RELATIONSHIPS = List.of(<%- quote(quarkusFetchToOne) %>);
+
+    /** The relationships loaded with a record, all of them. */
+    private static final List<String> RELATIONSHIPS = List.of(<%- quote(quarkusFetchAll) %>);
+
+    /**
+     * A record by its id, with its relationships.
+     *
+     * @param id the id.
+     * @return the record.
+     */
+    public Optional<<%= persistClass %>> findOneWithEagerRelationships(<%= idType %> id) {
+        return EntityQueries.findOne(getEntityManager(), <%= persistClass %>.class, "<%= idName %>", id, RELATIONSHIPS);
+    }
+
+    /**
+     * The records of a condition, in the order of their id.
+     *
+     * @param condition the condition.
+     * @param eager whether every relationship is loaded, else the ones of one record.
+     * @return the records.
+     */
+    public List<<%= persistClass %>> findAllWithRelationships(Condition condition, boolean eager) {
+        return EntityQueries.findAll(
+            getEntityManager(),
+            <%= persistClass %>.class,
+            "<%= idName %>",
+            condition,
+            eager ? RELATIONSHIPS : TO_ONE_RELATIONSHIPS
+        );
+    }
+
+    /**
+     * A page of the records of a condition.
+     *
+     * @param condition the condition.
+     * @param pageRequest the page, its sort validated.
+     * @param eager whether every relationship is loaded, else the ones of one record.
+     * @return the page.
+     */
+    public Paged<<%= persistClass %>> findPage(Condition condition, PageRequest pageRequest, boolean eager) {
+        return EntityQueries.findPage(
+            getEntityManager(),
+            <%= persistClass %>.class,
+            "<%= idName %>",
+            condition,
+            pageRequest,
+            eager ? RELATIONSHIPS : TO_ONE_RELATIONSHIPS
+        );
+    }
+
+    /**
+     * Whether a record exists.
+     *
+     * @param id its id.
+     * @return whether it exists.
+     */
+    public boolean existsById(<%= idType %> id) {
+        return id != null && getEntityManager().find(<%= persistClass %>.class, id) != null;
+    }
+
+    /**
+     * Saves a new record.
+     *
+     * @param <%= instance %> the record.
+     * @return the record saved.
+     * @throws RelatedEntityNotFoundException if it refers to a related record that does not exist.
+     */
+    public <%= persistClass %> saveNew(<%= persistClass %> <%= instance %>) {
+        resolveRelationships(<%= instance %>);
+        persist(<%= instance %>);
+        return <%= instance %>;
+    }
+
+    /**
+     * Saves a record that exists.
+     *
+     * @param <%= instance %> the record.
+     * @return the record saved.
+     * @throws RelatedEntityNotFoundException if it refers to a related record that does not exist.
+     */
+    public <%= persistClass %> saveExisting(<%= persistClass %> <%= instance %>) {
+        resolveRelationships(<%= instance %>);
+        return getEntityManager().merge(<%= instance %>);
+    }
+
+    /**
+     * Replaces the related records a record refers to by the ones that exist, the relationships it writes.
+     */
+    private void resolveRelationships(<%= persistClass %> <%= instance %>) {
+<%_ for (const relationship of quarkusRelationships) { _%>
+  <%_ if (relationship.collection) { _%>
+        if (<%= instance %>.<%= relationship.getter %>() != null) {
+            <%= instance %>.<%= relationship.setter %>(
+                <%= instance %>.<%= relationship.getter %>()
+                    .stream()
+                    .map(related -> reference(<%= relationship.otherClass %>.class, related == null ? null : related.<%= relationship.otherIdGetter %>, "<%= relationship.otherEntityName %>"))
+                    .collect(Collectors.toCollection(HashSet::new))
+            );
+        }
+  <%_ } else { _%>
+        <%_ if (relationship.required) { _%>
+        if (<%= instance %>.<%= relationship.getter %>() == null) {
+            throw new RelatedEntityNotFoundException("<%= relationship.otherEntityName %>");
+        }
+        <%_ } _%>
+        if (<%= instance %>.<%= relationship.getter %>() != null) {
+            <%= instance %>.<%= relationship.setter %>(
+                reference(<%= relationship.otherClass %>.class, <%= instance %>.<%= relationship.getter %>().<%= relationship.otherIdGetter %>, "<%= relationship.otherEntityName %>")
+            );
+        }
+  <%_ } _%>
+<%_ } _%>
+    }
+<%_ if (quarkusRelationships.length > 0) { _%>
+
+    /** The record of a related entity, which exists. */
+    private <T> T reference(Class<T> type, Object id, String entityName) {
+        T found = id == null ? null : getEntityManager().find(type, id);
+        if (found == null) {
+            throw new RelatedEntityNotFoundException(entityName);
+        }
+        return found;
+    }
+<%_ } _%>
+}

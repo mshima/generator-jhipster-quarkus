@@ -16,52 +16,393 @@
  See the License for the specific language governing permissions and
  limitations under the License.
 -%>
-package <%=packageName%>.web.rest;
+package <%= entityAbsolutePackage %>.web.rest;
 
-<%- include('../../_partials/imperative/web/imports', this); -%>
+<%_
+const R = restClass;
+const r = restInstance;
+const idType = primaryKey.type;
+const idName = primaryKey.name;
+const idGetter = `${primaryKey.propertySupplierName}()`;
+const repository = `${entityInstance}Repository`;
+const service = `${entityInstance}Service`;
+const mapper = `${entityInstance}Mapper`;
+const transactional = databaseTypeSql && !quarkusViaService;
+const writable = !readOnly;
+const updatable = writable && updatableEntity;
+const paginated = pagination !== 'no';
+const filtered = databaseTypeSql && jpaMetamodelFiltering;
+const toRest = value => (dtoMapstruct ? `${mapper}.toDto(${value})` : value);
+const rolesAllowed = authorities => `@RolesAllowed(${authorities.length === 1 ? `"${authorities[0]}"` : `{ ${authorities.map(name => `"${name}"`).join(', ')} }`})`;
+const listCondition = filtered ? 'condition' : 'Condition.none()';
+const listEager = quarkusEagerload ? 'eagerload' : 'true';
+const repositoryPageArgs = databaseTypeSql ? `${listCondition}, pageRequest, ${listEager}` : 'pageRequest';
+const repositoryListArgs = databaseTypeSql ? `${listCondition}, ${listEager}` : '';
+const serviceListArgs = [filtered ? 'condition' : undefined, quarkusEagerload ? 'eagerload' : undefined].filter(Boolean);
+_%>
+<%_ if (!dtoMapstruct || !quarkusViaService) { _%>
+import <%= entityAbsoluteClass %>;
+<%_ } _%>
+import <%= entityAbsolutePackage %>.repository.<%= entityClass %>Repository;
+<%_ if (quarkusViaService) { _%>
+import <%= entityAbsolutePackage %>.service.<%= entityClass %>Service;
+<%_ } _%>
+<%_ if (dtoMapstruct) { _%>
+import <%= entityAbsolutePackage %>.service.dto.<%= dtoClass %>;
+  <%_ if (!quarkusViaService) { _%>
+import <%= entityAbsolutePackage %>.service.mapper.<%= entityClass %>Mapper;
+  <%_ } _%>
+<%_ } _%>
+<%_ if (filtered || (databaseTypeSql && !quarkusViaService)) { _%>
+import <%= packageName %>.repository.EntityQueries.Condition;
+<%_ } _%>
+<%_ if (paginated) { _%>
+import <%= packageName %>.service.PageRequest;
+import <%= packageName %>.service.Paged;
+<%_ } _%>
+<%_ if (filtered) { _%>
+import <%= packageName %>.service.criteria.EntityFilter;
+<%_ } _%>
+<%_ if (paginated && entityAbsolutePackage !== packageName) { _%>
+import <%= packageName %>.web.rest.SortValidator;
+<%_ } _%>
+import <%= packageName %>.web.rest.errors.BadRequestAlertException;
+<%_ if (quarkusEagerload) { _%>
+import <%= packageName %>.web.rest.errors.InvalidParameterException;
+<%_ } _%>
+import <%= packageName %>.web.rest.errors.UnreadableBodyException;
+import <%= packageName %>.web.util.HeaderUtil;
+<%_ if (updatable) { _%>
+import <%= packageName %>.web.util.MergePatch;
+<%_ } _%>
+<%_ if (paginated) { _%>
+import <%= packageName %>.web.util.PaginationUtil;
+<%_ } _%>
+import <%= packageName %>.web.util.RequestIds;
+<%_ if (quarkusReadAuthorities.length > 0) { _%>
+import jakarta.annotation.security.RolesAllowed;
+<%_ } _%>
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
+<%_ if (transactional) { _%>
+import jakarta.transaction.Transactional;
+<%_ } _%>
+import jakarta.validation.Valid;
+import jakarta.ws.rs.*;
+import jakarta.ws.rs.core.Context;
+import jakarta.ws.rs.core.HttpHeaders;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.UriInfo;
+import java.util.List;
+import java.util.Objects;
+<%_ if (paginated) { _%>
+import java.util.Set;
+<%_ } _%>
+<%_ if (idType === 'UUID') { _%>
+import java.util.UUID;
+<%_ } _%>
+import org.eclipse.microprofile.config.inject.ConfigProperty;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+<%_ if (updatable) { _%>
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
+<%_ } _%>
 
 /**
- * REST controller for managing {@link <%= packageName %>.domain.<%= persistClass %>}.
+ * REST controller for managing {@link <%= entityAbsoluteClass %>}.
  */
 @Path("/api/<%= entityApiUrl %>")
 @Produces(MediaType.APPLICATION_JSON)
-@Consumes(MediaType.APPLICATION_JSON)
 @ApplicationScoped
 public class <%= entityClass %>Resource {
 
-    private final Logger log = LoggerFactory.getLogger(<%= entityClass %>Resource.class);
-<%_ if (!readOnly) { _%>
+    private static final Logger LOG = LoggerFactory.getLogger(<%= entityClass %>Resource.class);
 
     private static final String ENTITY_NAME = "<%= (clientRootFolder && !skipUiGrouping) ? this._.camelCase(`${clientRootFolder}${entityClass}`) : entityInstance %>";
+<%_ if (paginated) { _%>
+
+    /** The properties a page of the list is sorted by. */
+    private static final Set<String> SORTABLE_PROPERTIES = Set.of(
+<%- quarkusSortableProperties.map(property => `        "${property}"`).join(',\n') %>
+    );
+<%_ } _%>
+<%_ if (filtered) { _%>
+
+    /** The properties the list is filtered by. */
+    private static final List<EntityFilter.Property> FILTERED_PROPERTIES = List.of(
+<%- quarkusFilteredProperties.map(property => `        ${property}`).join(',\n') %>
+    );
+<%_ } _%>
 
     @ConfigProperty(name = "application.name")
     String applicationName;
-<%_ if (databaseType === 'mongodb') { _%>
 
     @Inject
-    IdGenerator<String> idGenerator;
+    <%= entityClass %>Repository <%= repository %>;
+<%_ if (quarkusViaService) { _%>
 
+    @Inject
+    <%= entityClass %>Service <%= service %>;
+<%_ } else if (dtoMapstruct) { _%>
+
+    @Inject
+    <%= entityClass %>Mapper <%= mapper %>;
 <%_ } _%>
+<%_ if (updatable) { _%>
+
+    @Inject
+    MergePatch mergePatch;
 <%_ } _%>
-<%- include('../../_partials/imperative/common/inject', { ...this, constructorName: entityClass + 'Resource', queryService: jpaMetamodelFiltering, isController: true}); -%>
-<%_ if (!readOnly) { _%>
-<%- include('../../_partials/imperative/web/create', this); -%>
+<%_ if (writable) { _%>
 
-<%- include('../../_partials/imperative/web/update', this); -%>
-
-<%- include('../../_partials/imperative/web/delete', this); -%>
-
+    /**
+     * {@code POST  /<%= entityApiUrl %>} : Create a new <%= entityInstance %>.
+     *
+     * @param <%= r %> the <%= r %> to create.
+     * @return the {@link Response} with status {@code 201 (Created)} and with body the new <%= r %>, or with status
+     * {@code 400 (Bad Request)} if the <%= entityInstance %> has already an ID.
+     */
+    @POST
+    @Consumes(MediaType.APPLICATION_JSON)
+  <%_ if (quarkusWriteAuthorities.length > 0) { _%>
+    <%- rolesAllowed(quarkusWriteAuthorities) %>
+  <%_ } _%>
+  <%_ if (transactional) { _%>
+    @Transactional
+  <%_ } _%>
+    public Response create<%= entityClass %>(@Valid <%= R %> <%= r %>) {
+        LOG.debug("REST request to save <%= entityClass %> : {}", <%= r %>);
+        UnreadableBodyException.required(<%= r %>);
+  <%_ if (primaryKey.autoGenerate) { _%>
+        if (<%= r %>.<%= idGetter %> != null) {
+            throw new BadRequestAlertException("A new <%= entityInstance %> cannot already have an ID", ENTITY_NAME, "idexists");
+        }
+  <%_ } else { _%>
+        if (<%= r %>.<%= idGetter %> == null) {
+            throw new BadRequestAlertException("A new <%= entityInstance %> must have an ID", ENTITY_NAME, "idnull");
+        }
+    <%_ if (idType === 'String') { _%>
+        if (!RequestIds.isPathSegment(<%= r %>.<%= idGetter %>)) {
+            throw new BadRequestAlertException("The ID does not fit in a URL", ENTITY_NAME, "idinvalid");
+        }
+    <%_ } _%>
+        if (<%= repository %>.existsById(<%= r %>.<%= idGetter %>)) {
+            throw new BadRequestAlertException("A new <%= entityInstance %> cannot already have an ID", ENTITY_NAME, "idexists");
+        }
+  <%_ } _%>
+  <%_ if (quarkusViaService) { _%>
+        <%= R %> result = <%= service %>.save(<%= r %>);
+  <%_ } else if (dtoMapstruct) { _%>
+        <%= R %> result = <%= toRest(`${repository}.saveNew(${mapper}.toEntity(${r}))`) %>;
+  <%_ } else { _%>
+        <%= R %> result = <%= repository %>.saveNew(<%= r %>);
+  <%_ } _%>
+        String id = String.valueOf(result.<%= idGetter %>);
+        Response.ResponseBuilder response = Response.status(Response.Status.CREATED)
+            .header(HttpHeaders.LOCATION, RequestIds.location("/api/<%= entityApiUrl %>", id))
+            .entity(result);
+        HeaderUtil.createEntityCreationAlert(applicationName, <%= enableTranslation %>, ENTITY_NAME, id).forEach(response::header);
+        return response.build();
+    }
 <%_ } _%>
-<%_ if (jpaMetamodelFiltering) {  %>
-<%- include('../../_partials/imperative/web/get_all_filtered', this); -%>
+<%_ if (updatable) { _%>
+
+    /**
+     * {@code PUT  /<%= entityApiUrl %>/:id} : Updates an existing <%= entityInstance %>.
+     *
+     * @param id the id of the <%= r %> to save.
+     * @param <%= r %> the <%= r %> to update.
+     * @return the {@link Response} with status {@code 200 (OK)} and with body the updated <%= r %>,
+     * or with status {@code 400 (Bad Request)} if the <%= r %> is not valid or is not found.
+     */
+    @PUT
+    @Path("/{id}")
+    @Consumes(MediaType.APPLICATION_JSON)
+  <%_ if (quarkusWriteAuthorities.length > 0) { _%>
+    <%- rolesAllowed(quarkusWriteAuthorities) %>
+  <%_ } _%>
+  <%_ if (transactional) { _%>
+    @Transactional
+  <%_ } _%>
+    public Response update<%= entityClass %>(@PathParam("id") <%= idType %> id, @Valid <%= R %> <%= r %>) {
+        LOG.debug("REST request to update <%= entityClass %> : {}, {}", id, <%= r %>);
+        UnreadableBodyException.required(<%= r %>);
+        if (<%= r %>.<%= idGetter %> == null) {
+            throw new BadRequestAlertException("Invalid id", ENTITY_NAME, "idnull");
+        }
+        if (!Objects.equals(id, <%= r %>.<%= idGetter %>)) {
+            throw new BadRequestAlertException("Invalid ID", ENTITY_NAME, "idinvalid");
+        }
+        if (!<%= repository %>.existsById(id)) {
+            throw new BadRequestAlertException("Entity not found", ENTITY_NAME, "idnotfound");
+        }
+  <%_ if (quarkusViaService) { _%>
+        <%= R %> result = <%= service %>.update(<%= r %>);
+  <%_ } else if (dtoMapstruct) { _%>
+        <%= R %> result = <%= toRest(`${repository}.saveExisting(${mapper}.toEntity(${r}))`) %>;
+  <%_ } else { _%>
+        <%= R %> result = <%= repository %>.saveExisting(<%= r %>);
+  <%_ } _%>
+        Response.ResponseBuilder response = Response.ok(result);
+        HeaderUtil.createEntityUpdateAlert(applicationName, <%= enableTranslation %>, ENTITY_NAME, String.valueOf(id)).forEach(response::header);
+        return response.build();
+    }
+
+    /**
+     * {@code PATCH  /<%= entityApiUrl %>/:id} : Partial updates given fields of an existing <%= entityInstance %>, as a
+     * JSON merge patch (RFC 7396): a property of the patch replaces the one of the <%= entityInstance %>, a null removes
+     * its value, and the properties the patch does not have stay.
+     *
+     * @param id the id of the <%= r %> to save.
+     * @param patch the patch of the <%= r %>.
+     * @return the {@link Response} with status {@code 200 (OK)} and with body the updated <%= r %>,
+     * or with status {@code 400 (Bad Request)} if the <%= r %> is not valid or is not found.
+     */
+    @PATCH
+    @Path("/{id}")
+    @Consumes({ MediaType.APPLICATION_JSON, "application/merge-patch+json" })
+  <%_ if (quarkusWriteAuthorities.length > 0) { _%>
+    <%- rolesAllowed(quarkusWriteAuthorities) %>
+  <%_ } _%>
+  <%_ if (transactional) { _%>
+    @Transactional
+  <%_ } _%>
+    public Response partialUpdate<%= entityClass %>(@PathParam("id") <%= idType %> id, ObjectNode patch) {
+        LOG.debug("REST request to partial update <%= entityClass %> partially : {}, {}", id, patch);
+        UnreadableBodyException.required(patch);
+        JsonNode idNode = patch.remove("<%= idName %>");
+        if (idNode == null || idNode.isNull()) {
+            throw new BadRequestAlertException("Invalid id", ENTITY_NAME, "idnull");
+        }
+  <%_ if (idType === 'Long') { _%>
+        if (!(idNode.isIntegralNumber() || idNode.isString()) || !Objects.equals(id.toString(), idNode.asString())) {
+  <%_ } else if (idType === 'Integer') { _%>
+        if (!idNode.isIntegralNumber() || !Objects.equals(id, idNode.intValue())) {
+  <%_ } else if (idType === 'String') { _%>
+        if (!idNode.isString() || !Objects.equals(id, idNode.stringValue())) {
+  <%_ } else { _%>
+        if (!idNode.isString() || !id.toString().equalsIgnoreCase(idNode.stringValue())) {
+  <%_ } _%>
+            throw new BadRequestAlertException("Invalid ID", ENTITY_NAME, "idinvalid");
+        }
+  <%_ if (quarkusViaService) { _%>
+        <%= R %> existing = <%= service %>
+            .findOne(id)
+            .orElseThrow(() -> new BadRequestAlertException("Entity not found", ENTITY_NAME, "idnotfound"));
+        <%= R %> result = <%= service %>.update(mergePatch.apply(existing, patch));
+  <%_ } else if (dtoMapstruct) { _%>
+        <%= R %> existing = <%= repository %>
+            .findOneWithEagerRelationships(id)
+            .map(<%= mapper %>::toDto)
+            .orElseThrow(() -> new BadRequestAlertException("Entity not found", ENTITY_NAME, "idnotfound"));
+        <%= R %> result = <%= toRest(`${repository}.saveExisting(${mapper}.toEntity(mergePatch.apply(existing, patch)))`) %>;
+  <%_ } else { _%>
+        <%= R %> existing = <%= repository %>
+            .findOneWithEagerRelationships(id)
+            .orElseThrow(() -> new BadRequestAlertException("Entity not found", ENTITY_NAME, "idnotfound"));
+    <%_ if (databaseTypeSql) { _%>
+        <%= repository %>.getEntityManager().detach(existing);
+    <%_ } _%>
+        <%= R %> result = <%= repository %>.saveExisting(mergePatch.apply(existing, patch));
+  <%_ } _%>
+        Response.ResponseBuilder response = Response.ok(result);
+        HeaderUtil.createEntityUpdateAlert(applicationName, <%= enableTranslation %>, ENTITY_NAME, String.valueOf(id)).forEach(response::header);
+        return response.build();
+    }
+<%_ } _%>
+
+    /**
+     * {@code GET  /<%= entityApiUrl %>} : get all the <%= entityInstancePlural %>.
+     *
+     * @param uriInfo the request, with its page and its criteria.
+<%_ if (quarkusEagerload) { _%>
+     * @param eagerloadParameter whether the relationships of each <%= entityInstance %> are loaded with it, {@code true} by default.
+<%_ } _%>
+     * @return the {@link Response} with status {@code 200 (OK)} and the list of <%= entityInstancePlural %> in body.
+     */
+    @GET
+<%_ if (quarkusReadAuthorities.length > 0) { _%>
+    <%- rolesAllowed(quarkusReadAuthorities) %>
+<%_ } _%>
+<%_ if (transactional) { _%>
+    @Transactional
+<%_ } _%>
+    public Response getAll<%= entityClassPlural %>(@Context UriInfo uriInfo<% if (quarkusEagerload) { %>, @QueryParam("eagerload") String eagerloadParameter<% } %>) {
+        LOG.debug("REST request to get <%= entityClassPlural %>");
+<%_ if (quarkusEagerload) { _%>
+        boolean eagerload = InvalidParameterException.booleanParameter("eagerload", eagerloadParameter, true);
+<%_ } _%>
+<%_ if (filtered) { _%>
+        Condition condition = EntityFilter.of(uriInfo.getQueryParameters(), "<%= persistClass %>", FILTERED_PROPERTIES, "<%= entityInstance %>Criteria");
+<%_ } _%>
+<%_ if (paginated) { _%>
+        PageRequest pageRequest = SortValidator.checkSortable(PageRequest.from(uriInfo), SORTABLE_PROPERTIES, "<%= idName %>", ENTITY_NAME);
+  <%_ if (quarkusViaService) { _%>
+        Paged<<%= R %>> page = <%= service %>.findPage(<%= [...serviceListArgs.filter(a => a === 'condition'), 'pageRequest', ...serviceListArgs.filter(a => a === 'eagerload')].join(', ') %>);
+  <%_ } else { _%>
+        Paged<<%= R %>> page = <%= repository %>.findPage(<%= repositoryPageArgs %>)<% if (dtoMapstruct) { %>.map(<%= mapper %>::toDto)<% } %>;
+  <%_ } _%>
+        return PaginationUtil.withPaginationHeaders(Response.ok(page.content()), uriInfo, page).build();
 <%_ } else { _%>
-<%- include('../../_partials/imperative/web/get_all', this); -%>
+  <%_ if (quarkusViaService) { _%>
+        List<<%= R %>> list = <%= service %>.findAll(<%= serviceListArgs.join(', ') %>);
+  <%_ } else { _%>
+        List<<%= R %>> list = <%= repository %>.findAllWithRelationships(<%= repositoryListArgs %>)<% if (dtoMapstruct) { %>.stream().map(<%= mapper %>::toDto).toList()<% } %>;
+  <%_ } _%>
+        return Response.ok(list).build();
 <%_ } _%>
+    }
 
+    /**
+     * {@code GET  /<%= entityApiUrl %>/:id} : get the "id" <%= entityInstance %>.
+     *
+     * @param id the id of the <%= r %> to retrieve.
+     * @return the {@link Response} with status {@code 200 (OK)} and with body the <%= r %>, or with status {@code 404 (Not Found)}.
+     */
+    @GET
+    @Path("/{id}")
+<%_ if (quarkusReadAuthorities.length > 0) { _%>
+    <%- rolesAllowed(quarkusReadAuthorities) %>
+<%_ } _%>
+<%_ if (transactional) { _%>
+    @Transactional
+<%_ } _%>
+    public <%= R %> get<%= entityClass %>(@PathParam("id") <%= idType %> id) {
+        LOG.debug("REST request to get <%= entityClass %> : {}", id);
+<%_ if (quarkusViaService) { _%>
+        return <%= service %>.findOne(id).orElseThrow(NotFoundException::new);
+<%_ } else { _%>
+        return <%= repository %>.findOneWithEagerRelationships(id)<% if (dtoMapstruct) { %>.map(<%= mapper %>::toDto)<% } %>.orElseThrow(NotFoundException::new);
+<%_ } _%>
+    }
+<%_ if (writable) { _%>
 
-<%- include('../../_partials/imperative/web/get', this); -%>
-<%_ if (searchEngine === 'elasticsearch') { _%>
-
-<%- include('../../_partials/imperative/web/search', this); -%>
+    /**
+     * {@code DELETE  /<%= entityApiUrl %>/:id} : delete the "id" <%= entityInstance %>.
+     *
+     * @param id the id of the <%= r %> to delete.
+     * @return the {@link Response} with status {@code 204 (NO_CONTENT)}.
+     */
+    @DELETE
+    @Path("/{id}")
+  <%_ if (quarkusWriteAuthorities.length > 0) { _%>
+    <%- rolesAllowed(quarkusWriteAuthorities) %>
+  <%_ } _%>
+  <%_ if (transactional) { _%>
+    @Transactional
+  <%_ } _%>
+    public Response delete<%= entityClass %>(@PathParam("id") <%= idType %> id) {
+        LOG.debug("REST request to delete <%= entityClass %> : {}", id);
+  <%_ if (quarkusViaService) { _%>
+        <%= service %>.delete(id);
+  <%_ } else { _%>
+        <%= repository %>.deleteById(id);
+  <%_ } _%>
+        Response.ResponseBuilder response = Response.noContent();
+        HeaderUtil.createEntityDeletionAlert(applicationName, <%= enableTranslation %>, ENTITY_NAME, String.valueOf(id)).forEach(response::header);
+        return response.build();
+    }
 <%_ } _%>
 }

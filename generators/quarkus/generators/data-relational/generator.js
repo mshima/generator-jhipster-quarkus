@@ -21,6 +21,28 @@ import { createNeedleCallback } from 'generator-jhipster/generators/base-core/su
 import { javaMainPackageTemplatesBlock } from 'generator-jhipster/generators/java/support';
 
 import { CACHE_EXPIRE_AFTER_WRITE, CACHE_MAXIMUM_SIZE } from '../../../constants.js';
+import { notPersistableRelationships, readOnlyRelationships } from '../../internal/entity.js';
+
+/**
+ * The persistence of an entity in a SQL database: the sections of its class (written by the domain of JHipster) with
+ * the annotations of Jakarta Persistence, and its repository.
+ */
+const entityFiles = {
+    domain: [
+        javaMainPackageTemplatesBlock({
+            templates: ['_entityPackage_/domain/_persistClass_.java.jhi.jakarta_persistence'],
+        }),
+        javaMainPackageTemplatesBlock({
+            condition: data => data.enableHibernateCache,
+            templates: ['_entityPackage_/domain/_persistClass_.java.jhi.hibernate_cache'],
+        }),
+    ],
+    repository: [
+        javaMainPackageTemplatesBlock({
+            templates: ['_entityPackage_/repository/_entityClass_Repository.java'],
+        }),
+    ],
+};
 
 /**
  * The SQL database of a Quarkus application: Hibernate ORM with Panache, its naming strategies and second-level cache,
@@ -28,6 +50,10 @@ import { CACHE_EXPIRE_AFTER_WRITE, CACHE_MAXIMUM_SIZE } from '../../../constants
  */
 export default class extends BaseApplicationGenerator {
     async beforeQueue() {
+        this.jhipsterTemplatesFolders.push(
+            // The sections of the class of an entity with the annotations of Jakarta Persistence and of the Hibernate cache
+            this.fetchFromInstalledJHipster('spring-boot/generators/data-relational/templates'),
+        );
         await this.dependsOnJHipster('jhipster-quarkus:quarkus:bootstrap');
     }
 
@@ -69,11 +95,26 @@ export default class extends BaseApplicationGenerator {
                             templates: [
                                 'config/hibernate/JHipsterCompatibleImplicitNamingStrategy.java',
                                 'config/hibernate/JHipsterCompatiblePhysicalNamingStrategy.java',
+                                'repository/EntityQueries.java',
+                                'service/criteria/EntityFilter.java',
                             ],
                         }),
                     ],
                     context: application,
                 });
+            },
+        });
+    }
+
+    get [BaseApplicationGenerator.WRITING_ENTITIES]() {
+        return this.asWritingEntitiesTaskGroup({
+            async writeEntityFiles({ application, entities }) {
+                for (const entity of entities.filter(entity => !entity.skipServer && !entity.builtIn)) {
+                    await this.writeFiles({
+                        sections: entityFiles,
+                        context: { ...application, ...entity },
+                    });
+                }
             },
         });
     }
@@ -94,10 +135,19 @@ export default class extends BaseApplicationGenerator {
 
     get [BaseApplicationGenerator.POST_WRITING_ENTITIES]() {
         return this.asPostWritingEntitiesTaskGroup({
+            relationshipsOfTheEntityClass({ application, entities }) {
+                // A relationship not marked persistable, the side that does not own it, is ignored in a body
+                for (const entity of entities.filter(entity => !entity.skipServer && !entity.builtIn)) {
+                    const readOnly = notPersistableRelationships(entity);
+                    if (readOnly.length === 0) continue;
+                    const file = `${application.srcMainJava}${entity.entityAbsoluteFolder}domain/${entity.persistClass}.java`;
+                    this.editFile(file, content => readOnlyRelationships(content, readOnly, file));
+                }
+            },
             updateCacheConfiguration({ source, entities, application }) {
                 if (!application.enableHibernateCache) return;
                 for (const entity of entities.filter(entity => !entity.builtIn && !entity.skipServer)) {
-                    const entityCache = `${application.packageName}.domain.${entity.persistClass}`;
+                    const entityCache = entity.entityAbsoluteClass;
                     source.addEntryToCache({ entry: entityCache });
                     for (const relationship of entity.relationships.filter(rel => rel.collection)) {
                         source.addEntryToCache({ entry: `${entityCache}.${relationship.relationshipFieldNamePlural}` });

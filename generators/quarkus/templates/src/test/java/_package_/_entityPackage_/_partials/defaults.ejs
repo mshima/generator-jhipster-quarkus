@@ -137,6 +137,9 @@
         smallerValue = 'Duration.ofHours(5)';
         defaultValue = 'Duration.ofHours(6)';
         updatedValue = 'Duration.ofHours(12)';
+    } else if (fieldType === 'LocalTime') {
+        defaultValue = 'LocalTime.MIDNIGHT';
+        updatedValue = 'LocalTime.NOON';
     } else if (fieldType === 'Boolean') {
         defaultValue = 'false';
         updatedValue = 'true';
@@ -158,10 +161,6 @@ _%>
     private static final <%= fieldType %> <%= updatedValueName %> = <%- updatedValue %>;
     <%_ if (needsSmallerValueName) { _%>
     private static final <%= fieldType %> <%= smallerValueName %> = <%- smallerValue %>;
-    <%_ } _%>
-    <%_ if ((fieldType === 'byte[]' || fieldType === 'ByteBuffer') && fieldTypeBlobContent !== 'text') { _%>
-    private static final String <%= defaultValueName %>_CONTENT_TYPE = "image/jpg";
-    private static final String <%= updatedValueName %>_CONTENT_TYPE = "image/png";
     <%_ } _%>
 
 <%_ } _%>

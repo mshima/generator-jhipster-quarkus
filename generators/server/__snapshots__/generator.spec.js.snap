@@ -134,6 +134,9 @@ exports[`SubGenerator server of quarkus JHipster blueprint > run > should succee
   "src/main/java/com/mycompany/myapp/domain/Authority.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/domain/NotSortable.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/domain/User.java": {
     "stateCleared": "modified",
   },
@@ -141,6 +144,12 @@ exports[`SubGenerator server of quarkus JHipster blueprint > run > should succee
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/package-info.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/repository/EntityQueries.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/repository/package-info.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/security/AuthoritiesConstants.java": {
@@ -197,10 +206,22 @@ exports[`SubGenerator server of quarkus JHipster blueprint > run > should succee
   "src/main/java/com/mycompany/myapp/service/ManagementInfoService.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/service/PageRequest.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/service/Paged.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/service/UserService.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/service/UsernameAlreadyUsedException.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/service/criteria/EntityFilter.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/service/criteria/package-info.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/service/dto/ManagementInfoDTO.java": {
@@ -236,6 +257,9 @@ exports[`SubGenerator server of quarkus JHipster blueprint > run > should succee
   "src/main/java/com/mycompany/myapp/web/rest/ManagementInfoResource.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/web/rest/SortValidator.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/web/rest/UserJWTController.java": {
     "stateCleared": "modified",
   },
@@ -263,6 +287,12 @@ exports[`SubGenerator server of quarkus JHipster blueprint > run > should succee
   "src/main/java/com/mycompany/myapp/web/rest/errors/HttpErrorHandlers.java": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/web/rest/errors/InvalidCriteriaException.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/web/rest/errors/InvalidParameterException.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/web/rest/errors/InvalidPasswordWebException.java": {
     "stateCleared": "modified",
   },
@@ -270,6 +300,12 @@ exports[`SubGenerator server of quarkus JHipster blueprint > run > should succee
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/web/rest/errors/Problem.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/web/rest/errors/RelatedEntityNotFoundException.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/web/rest/errors/UnreadableBodyException.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/web/rest/errors/package-info.java": {
@@ -291,6 +327,15 @@ exports[`SubGenerator server of quarkus JHipster blueprint > run > should succee
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/web/util/HeaderUtil.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/web/util/MergePatch.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/web/util/PaginationUtil.java": {
+    "stateCleared": "modified",
+  },
+  "src/main/java/com/mycompany/myapp/web/util/RequestIds.java": {
     "stateCleared": "modified",
   },
   "src/main/java/com/mycompany/myapp/web/util/ResponseUtil.java": {

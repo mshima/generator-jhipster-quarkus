@@ -1,0 +1,122 @@
+<%#
+ Copyright 2020-2026 the original author or authors from the JHipster project.
+
+ This file is part of the JHipster project, see https://www.jhipster.tech/
+ for more information.
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+-%>
+package <%= packageName %>.service;
+
+import jakarta.ws.rs.core.MultivaluedMap;
+import jakarta.ws.rs.core.UriInfo;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * The page of a list a request asks: its number from {@code 0}, its size and its sort.
+ * <p>
+ * Read from the query of the request as the clients send it: {@code page}, {@code size} and {@code sort}, one or more
+ * {@code property(,property)*(,asc|desc)?}. A page or a size that is not a number, a negative page and a size below
+ * {@code 1} fall back to the default ({@code 0} and {@code 20}); a size above {@code 2000} is {@code 2000}. A sort
+ * without a property is ignored.
+ *
+ * @param page the number of the page, from {@code 0}.
+ * @param size the size of the page.
+ * @param orders the properties the list is sorted by, in order.
+ */
+public record PageRequest(int page, int size, List<Order> orders) {
+    public static final int DEFAULT_SIZE = 20;
+    public static final int MAX_SIZE = 2000;
+
+    /**
+     * A property of the sort.
+     *
+     * @param property the property, a path for the property of a related entity ({@code author.name}).
+     * @param ascending whether the order is ascending.
+     */
+    public record Order(String property, boolean ascending) {}
+
+    public PageRequest {
+        orders = List.copyOf(orders);
+    }
+
+    /**
+     * The page the query of a request asks.
+     *
+     * @param uriInfo the request.
+     * @return the page.
+     */
+    public static PageRequest from(UriInfo uriInfo) {
+        MultivaluedMap<String, String> query = uriInfo.getQueryParameters();
+        int page = number(query.getFirst("page"), 0);
+        if (page < 0) {
+            page = 0;
+        }
+        int size = number(query.getFirst("size"), DEFAULT_SIZE);
+        if (size < 1) {
+            size = DEFAULT_SIZE;
+        }
+        size = Math.min(size, MAX_SIZE);
+        List<Order> orders = new ArrayList<>();
+        for (String sort : query.getOrDefault("sort", List.of())) {
+            orders.addAll(orders(sort));
+        }
+        return new PageRequest(page, size, orders);
+    }
+
+    /** The same page with another sort. */
+    public PageRequest withOrders(List<Order> orders) {
+        return new PageRequest(page, size, orders);
+    }
+
+    /** The index of the first record of the page. */
+    public long offset() {
+        return (long) page * size;
+    }
+
+    private static int number(String value, int defaultValue) {
+        if (value == null) {
+            return defaultValue;
+        }
+        try {
+            return Integer.parseInt(value.trim());
+        } catch (NumberFormatException e) {
+            return defaultValue;
+        }
+    }
+
+    /** The properties of a {@code sort}: the last element is the direction of all of them when it is one. */
+    private static List<Order> orders(String sort) {
+        List<String> elements = new ArrayList<>();
+        for (String element : sort.split(",")) {
+            if (!element.isBlank()) {
+                elements.add(element);
+            }
+        }
+        boolean ascending = true;
+        if (!elements.isEmpty()) {
+            String last = elements.get(elements.size() - 1).trim().toLowerCase(Locale.ROOT);
+            if (last.equals("asc") || last.equals("desc")) {
+                ascending = last.equals("asc");
+                elements.remove(elements.size() - 1);
+            }
+        }
+        List<Order> orders = new ArrayList<>();
+        for (String property : elements) {
+            orders.add(new Order(property, ascending));
+        }
+        return orders;
+    }
+}

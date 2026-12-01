@@ -39,7 +39,7 @@
                 .oauth2(adminToken)
                 .accept(APPLICATION_JSON)
                 .when()
-                .get("/api/<%= entityApiUrl %>/{id}", <%= restInstance %>.id)
+                .get("/api/<%= entityApiUrl %>/{id}", <%= restInstance %>.<%= primaryKey.propertySupplierName %>())
                 .then()
                 .statusCode(OK.getStatusCode())
                 .contentType(APPLICATION_JSON)
@@ -52,7 +52,7 @@
             .oauth2(adminToken)
             .accept(APPLICATION_JSON)
             .when()
-            .get("/api/<%= entityApiUrl %>/{id}", <%= restInstance %>.id)
+            .get("/api/<%= entityApiUrl %>/{id}", <%= restInstance %>.<%= primaryKey.propertySupplierName %>())
             .then()
             .statusCode(OK.getStatusCode())
             .contentType(APPLICATION_JSON)
@@ -64,7 +64,7 @@
                     idValueTransformer = '.toString()';
                 }
             _%>
-            .body("id", is(<%= restInstance %>.id<%= idValueTransformer %>))
+            .body("id", is(<%= restInstance %>.<%= primaryKey.propertySupplierName %>()<%= idValueTransformer %>))
             <%_ for (const field of fields.filter(field => !field.id)) {
                 const fieldName = field.fieldName;
                 const fieldType = field.fieldType;
@@ -105,6 +105,8 @@
                 let nonExistingId = 'UNKNOWN';
                 if (['Long', 'String'].includes(primaryKeyType)) {
                     nonExistingId = 'Long.MAX_VALUE';
+                } else if (primaryKeyType === 'Integer') {
+                    nonExistingId = 'Integer.MAX_VALUE';
                 } else if (primaryKeyType === 'UUID') {
                     nonExistingId = 'UUID.randomUUID().toString()';
                 }

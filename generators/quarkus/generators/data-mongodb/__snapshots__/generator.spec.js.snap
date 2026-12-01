@@ -5,6 +5,9 @@ exports[`SubGenerator quarkus:data-mongodb of quarkus JHipster blueprint > run >
   ".yo-rc.json": {
     "stateCleared": "modified",
   },
+  "src/main/java/com/mycompany/myapp/config/JavaTypesCodecProvider.java": {
+    "stateCleared": "modified",
+  },
   "src/main/java/com/mycompany/myapp/config/MongockConfiguration.java": {
     "stateCleared": "modified",
   },

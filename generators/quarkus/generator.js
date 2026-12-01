@@ -2,15 +2,17 @@ import os from 'os';
 
 import chalk from 'chalk';
 import BaseApplicationGenerator from 'generator-jhipster/generators/base-application';
-import { javaTestPackageTemplatesBlock } from 'generator-jhipster/generators/java/support';
-
-import { DEFAULT_DATA_ACCESS } from '../constants.js';
 
 import { entityQuarkusFiles } from './entity-files.js';
 import { serverFiles } from './files.js';
+import { prepareQuarkusEntity } from './internal/entity.js';
 
 export default class extends BaseApplicationGenerator {
     async beforeQueue() {
+        this.jhipsterTemplatesFolders.push(
+            // The DTO, the mapper and their tests, and the @NotSortable fragment of the class of an entity
+            this.fetchFromInstalledJHipster('spring-boot/templates'),
+        );
         await this.dependsOnJHipster('jhipster-quarkus:quarkus:bootstrap');
         await this.dependsOnJHipster('java');
         await this.dependsOnJHipster('server');
@@ -43,7 +45,8 @@ export default class extends BaseApplicationGenerator {
                 }
                 await this.composeWithJHipster('docker');
                 await this.composeWithJHipster('jhipster:java:i18n');
-                (await this.dependsOnJHipster('jhipster:java:domain')).generateEntities = false;
+                // The class of each entity, its enums and its domain tests; the persistence fills the sections of the class
+                await this.dependsOnJHipster('jhipster:java:domain');
 
                 const languagesGenerator = await this.composeWithJHipster('languages');
                 languagesGenerator.writeJavaLanguageFiles = true;
@@ -66,45 +69,11 @@ export default class extends BaseApplicationGenerator {
         });
     }
 
-    get [BaseApplicationGenerator.PREPARING_EACH_ENTITY]() {
-        return this.asPreparingTaskGroup({
-            async prepareQuarkusRendering({ entity }) {
-                entity.dataAccess = entity.dataAccess ?? DEFAULT_DATA_ACCESS;
-                entity.viaService = entity.service !== 'no';
-                entity.hasServiceImpl = entity.service === 'serviceImpl';
-                entity.viaRepository = entity.dataAccess === 'repository';
-                entity.paginationAny = entity.pagination !== 'no';
-                entity.propertiesOnly = true;
-                entity.fluentMethods = false;
-
-                entity.dataAccessObject = entity.viaRepository ? `${entity.entityInstance}Repository` : entity.entityClass;
-                entity.mapper = `${entity.entityInstance}Mapper`;
-                entity.entityToDtoMethodReference = `${entity.mapper}::toDto`;
-                entity.entityToDtoMethodInvocation = `${entity.mapper}.toDto`;
-                entity.serviceClassName = entity.hasServiceImpl ? `${entity.entityClass}ServiceImpl` : `${entity.entityClass}Service`;
-            },
-        });
-    }
-
     get [BaseApplicationGenerator.POST_PREPARING_EACH_ENTITY]() {
-        return this.asPreparingTaskGroup({
-            async prepareQuarkusRendering({ entity }) {
-                entity.mapsIdAssoc = undefined;
-                entity.primaryKeyType = entity.primaryKey.type;
-
-                for (const relationship of entity.relationships) {
-                    if (relationship.id) {
-                        entity.mapsIdAssoc = relationship;
-                        entity.primaryKeyType =
-                            relationship.otherEntityName === 'user' && entity.authenticationType === 'oauth2'
-                                ? 'String'
-                                : entity.primaryKey.type;
-                        break;
-                    }
-                }
-                entity.isUsingMapsId = entity.mapsIdAssoc !== undefined;
-                entity.fieldsContainOwnerManyToMany = entity.relationships.some(rel => rel.relationshipType === 'many-to-many');
-                entity.fieldsContainEmbedded = entity.relationships.some(rel => rel.otherEntity.embedded);
+        return this.asPostPreparingEachEntityTaskGroup({
+            prepareQuarkusEntity({ application, entity }) {
+                if (entity.builtIn || entity.skipServer) return;
+                prepareQuarkusEntity({ application, entity });
             },
         });
     }
@@ -126,23 +95,6 @@ export default class extends BaseApplicationGenerator {
                 for (const entity of entities.filter(entity => !entity.skipServer && !entity.builtIn)) {
                     this.writeFiles({
                         sections: entityQuarkusFiles,
-                        context: { ...application, ...entity },
-                    });
-                }
-            },
-
-            async writingDomainFiles({ application, entities }) {
-                for (const entity of entities.filter(entity => !entity.skipServer && !entity.builtIn)) {
-                    await this.writeFiles({
-                        blocks: [
-                            javaTestPackageTemplatesBlock({
-                                templates: [
-                                    '_entityPackage_/domain/_persistClass_Asserts.java',
-                                    '_entityPackage_/domain/_persistClass_Test.java',
-                                    '_entityPackage_/domain/_persistClass_TestSamples.java',
-                                ],
-                            }),
-                        ],
                         context: { ...application, ...entity },
                     });
                 }
@@ -192,26 +144,34 @@ export default class extends BaseApplicationGenerator {
     get [BaseApplicationGenerator.POST_WRITING_ENTITIES]() {
         return this.asPostWritingEntitiesTaskGroup({
             async postWritingEntitiesTemplateTask({ application, entities }) {
+                const testUtil = content =>
+                    content
+                        .replaceAll(`${application.packageName}.test.util.TestUtil`, `${application.packageName}.TestUtil`)
+                        .replaceAll(`${application.packageName}.web.rest.TestUtil`, `${application.packageName}.TestUtil`);
                 for (const entity of entities.filter(entity => !entity.builtIn && !entity.skipServer)) {
+                    const testFolder = `${application.srcTestJava}${entity.entityAbsoluteFolder}`;
                     if (entity.dtoMapstruct) {
+                        this.editFile(`${testFolder}service/dto/${entity.dtoClass}Test.java`, testUtil);
+                        // A mapper is a bean of CDI; a user, related to the entity or to a related entity, is read from its DTO by the
+                        // mapper of the users
+                        const userRelationship = application.generateBuiltInUserEntity;
                         this.editFile(
-                            `${application.srcTestJava}/${application.packageFolder}/service/dto/${entity.dtoClass}Test.java`,
+                            `${application.srcMainJava}${entity.entityAbsoluteFolder}service/mapper/${entity.entityClass}Mapper.java`,
                             content =>
-                                content
-                                    .replaceAll('test.util.TestUtil', 'TestUtil')
-                                    .replaceAll('web.rest.TestUtil', 'TestUtil')
-                                    .replaceAll('getId()', 'id')
-                                    .replaceAll(/setId\((.+)\)/g, 'id = $1'),
-                        );
-                        this.editFile(
-                            `${application.srcTestJava}/${application.packageFolder}/service/mapper/${entity.entityClass}MapperTest.java`,
-                            content => content.replaceAll('getId()', 'id'),
+                                content.replace(
+                                    'componentModel = "spring"',
+                                    `componentModel = MappingConstants.ComponentModel.JAKARTA${userRelationship ? ', uses = UserMapper.class' : ''}`,
+                                ),
+                            content =>
+                                !userRelationship || entity.entityAbsolutePackage === application.packageName
+                                    ? content
+                                    : content.replace(
+                                          '\nimport org.mapstruct.*;',
+                                          `\nimport ${application.packageName}.service.mapper.UserMapper;\nimport org.mapstruct.*;`,
+                                      ),
                         );
                     }
-                    this.editFile(
-                        `${application.srcTestJava}/${application.packageFolder}/domain/${entity.persistClass}Test.java`,
-                        content => content.replaceAll('test.util.TestUtil', 'TestUtil').replaceAll('web.rest.TestUtil', 'TestUtil'),
-                    );
+                    this.editFile(`${testFolder}domain/${entity.persistClass}Test.java`, testUtil);
                 }
             },
         });

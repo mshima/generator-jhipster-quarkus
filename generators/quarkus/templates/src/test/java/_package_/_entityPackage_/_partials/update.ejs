@@ -52,7 +52,7 @@
             .oauth2(adminToken)
             .accept(APPLICATION_JSON)
             .when()
-            .get("/api/<%= entityApiUrl %>/{id}", <%= restInstance %>.id)
+            .get("/api/<%= entityApiUrl %>/{id}", <%= restInstance %>.<%= primaryKey.propertySupplierName %>())
             .then()
             .statusCode(OK.getStatusCode())
             .contentType(APPLICATION_JSON)
@@ -60,7 +60,7 @@
 
         // Update the <%= entityInstance %>
         <%_ for (const field of fields.filter(field => !field.id)) { _%>
-        updated<%= restClass %>.<%= field.fieldName %> = UPDATED_<%= field.fieldNameUnderscored.toUpperCase() %>;
+        updated<%= restClass %>.<%= field.propertyConsumerName %>(UPDATED_<%= field.fieldNameUnderscored.toUpperCase() %>);
         <%_ } _%>
 
         given()
@@ -71,7 +71,7 @@
             .accept(APPLICATION_JSON)
             .body(updated<%= restClass %>)
             .when()
-            .put("/api/<%= entityApiUrl %>/" + <%= restInstance %>.id)
+            .put("/api/<%= entityApiUrl %>/" + <%= restInstance %>.<%= primaryKey.propertySupplierName %>())
             .then()
             .statusCode(OK.getStatusCode());
 
@@ -89,7 +89,7 @@
             .extract().as(LIST_OF_ENTITY_TYPE);
 
         assertThat(<%= restInstance %>List).hasSize(databaseSizeBeforeUpdate);
-        var test<%= restClass %> = <%= restInstance %>List.stream().filter(it -> updated<%= restClass %>.id.equals(it.id)).findFirst().get();
+        var test<%= restClass %> = <%= restInstance %>List.stream().filter(it -> updated<%= restClass %>.<%= primaryKey.propertySupplierName %>().equals(it.<%= primaryKey.propertySupplierName %>())).findFirst().get();
 <%- include('./object_verification', {...this, prefix: 'UPDATED_'}); -%>
     }
 

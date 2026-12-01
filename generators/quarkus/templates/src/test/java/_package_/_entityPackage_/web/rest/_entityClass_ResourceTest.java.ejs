@@ -16,7 +16,7 @@
  See the License for the specific language governing permissions and
  limitations under the License.
 -%>
-package <%=packageName%>.web.rest;
+package <%= entityAbsolutePackage %>.web.rest;
 
 <%_ if (authenticationTypeJwt && !generateUserManagement) { _%>
 import <%=packageName%>.TestTokenProvider;
@@ -108,7 +108,7 @@ public class <%= entityClass%>ResourceTest {
     public static <%= restClass %> createEntity() {
         var <%= restInstance %> = new <%= restClass %>();
         <%_ for (const field of fields.filter(field => !field.id)) { _%>
-        <%= restInstance %>.<%= field.fieldName %> = DEFAULT_<%= field.fieldNameUnderscored.toUpperCase(); %>;
+        <%= restInstance %>.<%= field.propertyConsumerName %>(DEFAULT_<%= field.fieldNameUnderscored.toUpperCase(); %>);
         <%_ } _%>
         return <%= restInstance %>;
     }

@@ -19,6 +19,26 @@
 import BaseApplicationGenerator from 'generator-jhipster/generators/base-application';
 import { javaMainPackageTemplatesBlock, javaMainResourceTemplatesBlock } from 'generator-jhipster/generators/java/support';
 
+import { notPersistableRelationships, readOnlyRelationships } from '../../internal/entity.js';
+
+/**
+ * The persistence of an entity in MongoDB: the sections of its class (written by the domain of JHipster) with the
+ * annotations of Panache MongoDB, and its repository.
+ */
+const entityFiles = {
+    domain: [
+        javaMainPackageTemplatesBlock({
+            templates: ['_entityPackage_/domain/_persistClass_.java.jhi.quarkus_mongodb'],
+        }),
+    ],
+    repository: [
+        javaMainPackageTemplatesBlock({
+            condition: data => !data.embedded,
+            templates: ['_entityPackage_/repository/_entityClass_Repository.java'],
+        }),
+    ],
+};
+
 /**
  * The MongoDB database of a Quarkus application: the ids of its documents, the Mongock migrations of the users and
  * authorities, and the reflection configuration of the native image.
@@ -35,7 +55,7 @@ export default class extends BaseApplicationGenerator {
                     blocks: [
                         javaMainPackageTemplatesBlock({
                             condition: ctx => ctx.databaseTypeMongodb,
-                            templates: ['service/IdGenerator.java', 'service/StringIdGenerator.java'],
+                            templates: ['config/JavaTypesCodecProvider.java', 'service/IdGenerator.java', 'service/StringIdGenerator.java'],
                         }),
                         javaMainPackageTemplatesBlock({
                             condition: ctx => ctx.databaseTypeMongodb && (ctx.generateUserManagement || ctx.authenticationTypeOauth2),
@@ -52,6 +72,39 @@ export default class extends BaseApplicationGenerator {
                     ],
                     context: application,
                 });
+            },
+        });
+    }
+
+    get [BaseApplicationGenerator.WRITING_ENTITIES]() {
+        return this.asWritingEntitiesTaskGroup({
+            async writeEntityFiles({ application, entities }) {
+                for (const entity of entities.filter(entity => !entity.skipServer && !entity.builtIn)) {
+                    await this.writeFiles({
+                        sections: entityFiles,
+                        context: { ...application, ...entity },
+                    });
+                }
+            },
+        });
+    }
+
+    get [BaseApplicationGenerator.POST_WRITING_ENTITIES]() {
+        return this.asPostWritingEntitiesTaskGroup({
+            relationshipsOfTheEntityClass({ application, entities }) {
+                // A relationship not marked persistable, the side that does not own it, is neither read from a body nor
+                // kept in the document
+                for (const entity of entities.filter(entity => !entity.skipServer && !entity.builtIn)) {
+                    const readOnly = notPersistableRelationships(entity);
+                    if (readOnly.length === 0) continue;
+                    const file = `${application.srcMainJava}${entity.entityAbsoluteFolder}domain/${entity.persistClass}.java`;
+                    this.editFile(file, content =>
+                        readOnlyRelationships(content, readOnly, file, ['@BsonIgnore']).replace(
+                            /\nimport /,
+                            '\nimport org.bson.codecs.pojo.annotations.BsonIgnore;\nimport ',
+                        ),
+                    );
+                }
             },
         });
     }

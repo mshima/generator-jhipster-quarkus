@@ -397,6 +397,8 @@ export default class extends BaseApplicationGenerator {
                         dependencies: [
                             quarkus('quarkus-hibernate-orm-panache'),
                             quarkus('quarkus-liquibase'),
+                            // Writes a relationship that is not loaded as null, and a loaded one through its proxy
+                            { groupId: 'tools.jackson.datatype', artifactId: 'jackson-datatype-hibernate7' },
                             ...databaseDrivers(application).map(quarkus),
                         ],
                     },

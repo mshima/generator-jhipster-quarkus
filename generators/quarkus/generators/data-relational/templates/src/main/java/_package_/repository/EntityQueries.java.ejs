@@ -1,0 +1,182 @@
+<%#
+ Copyright 2020-2026 the original author or authors from the JHipster project.
+
+ This file is part of the JHipster project, see https://www.jhipster.tech/
+ for more information.
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+-%>
+package <%= packageName %>.repository;
+
+import <%= packageName %>.service.PageRequest;
+import <%= packageName %>.service.Paged;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceUnitUtil;
+import jakarta.persistence.TypedQuery;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * The queries of the entities: a record by its id, a list in the order of the id, and a page in the order a request
+ * asks, the relationships given loaded with it.
+ * <p>
+ * A page is read in two queries, never paginating a fetch of a collection in memory: the ids of the page, sorted and
+ * paginated by the database, then their records with their relationships.
+ */
+public final class EntityQueries {
+
+    /**
+     * A condition of a query on the entity {@code e}, with its parameters.
+     *
+     * @param jpql the condition, empty for none.
+     * @param parameters its parameters, by name.
+     */
+    public record Condition(String jpql, Map<String, Object> parameters) {
+        private static final Condition NONE = new Condition("", Map.of());
+
+        /** No condition: every record. */
+        public static Condition none() {
+            return NONE;
+        }
+
+        String where() {
+            return jpql.isEmpty() ? "" : " where " + jpql;
+        }
+
+        <T> TypedQuery<T> bind(TypedQuery<T> query) {
+            parameters.forEach(query::setParameter);
+            return query;
+        }
+    }
+
+    private EntityQueries() {}
+
+    /**
+     * A record by its id, with its relationships.
+     *
+     * @param em the entity manager.
+     * @param type the entity.
+     * @param idProperty the id of the entity.
+     * @param id the id of the record.
+     * @param fetches the relationships loaded with it.
+     * @return the record.
+     */
+    public static <E> Optional<E> findOne(EntityManager em, Class<E> type, String idProperty, Object id, List<String> fetches) {
+        String jpql = "select e from " + entityName(em, type) + " e" + fetches(fetches) + " where e." + idProperty + " = :id";
+        return em.createQuery(jpql, type).setParameter("id", id).getResultList().stream().findFirst();
+    }
+
+    /**
+     * The records of a condition in the order of their id, with their relationships.
+     *
+     * @param em the entity manager.
+     * @param type the entity.
+     * @param idProperty the id of the entity.
+     * @param condition the condition.
+     * @param fetches the relationships loaded with them.
+     * @return the records.
+     */
+    public static <E> List<E> findAll(EntityManager em, Class<E> type, String idProperty, Condition condition, List<String> fetches) {
+        String jpql =
+            "select e from " + entityName(em, type) + " e" + fetches(fetches) + condition.where() + " order by e." + idProperty + " asc";
+        return distinct(em, condition.bind(em.createQuery(jpql, type)).getResultList());
+    }
+
+    /**
+     * A page of the records of a condition, with their relationships.
+     *
+     * @param em the entity manager.
+     * @param type the entity.
+     * @param idProperty the id of the entity.
+     * @param condition the condition.
+     * @param pageRequest the page, its sort validated.
+     * @param fetches the relationships loaded with them.
+     * @return the page.
+     */
+    public static <E> Paged<E> findPage(
+        EntityManager em,
+        Class<E> type,
+        String idProperty,
+        Condition condition,
+        PageRequest pageRequest,
+        List<String> fetches
+    ) {
+        String entityName = entityName(em, type);
+        Map<String, String> joins = new LinkedHashMap<>();
+        List<String> orders = new ArrayList<>();
+        for (PageRequest.Order order : pageRequest.orders()) {
+            String property = order.property();
+            int dot = property.indexOf('.');
+            String path;
+            if (dot < 0) {
+                path = "e." + property;
+            } else {
+                String relationship = property.substring(0, dot);
+                path = joins.computeIfAbsent(relationship, name -> "j_" + name) + property.substring(dot);
+            }
+            orders.add(path + (order.ascending() ? " asc" : " desc"));
+        }
+        StringBuilder from = new StringBuilder(" from ").append(entityName).append(" e");
+        joins.forEach((relationship, alias) -> from.append(" left join e.").append(relationship).append(' ').append(alias));
+        String idsQuery =
+            "select e." + idProperty + from + condition.where() + (orders.isEmpty() ? "" : " order by " + String.join(", ", orders));
+        List<Object> ids = condition
+            .bind(em.createQuery(idsQuery, Object.class))
+            .setFirstResult((int) Math.min(Integer.MAX_VALUE, pageRequest.offset()))
+            .setMaxResults(pageRequest.size())
+            .getResultList();
+        long total = condition.bind(em.createQuery("select count(e) from " + entityName + " e" + condition.where(), Long.class)).getSingleResult();
+        if (ids.isEmpty()) {
+            return new Paged<>(List.of(), pageRequest.page(), pageRequest.size(), total);
+        }
+        String recordsQuery = "select e from " + entityName + " e" + fetches(fetches) + " where e." + idProperty + " in :ids";
+        List<E> records = em.createQuery(recordsQuery, type).setParameter("ids", ids).getResultList();
+        PersistenceUnitUtil util = em.getEntityManagerFactory().getPersistenceUnitUtil();
+        Map<Object, E> byId = new LinkedHashMap<>();
+        for (E record : records) {
+            byId.putIfAbsent(util.getIdentifier(record), record);
+        }
+        List<E> content = new ArrayList<>();
+        for (Object id : ids) {
+            E record = byId.get(id);
+            if (record != null) {
+                content.add(record);
+            }
+        }
+        return new Paged<>(content, pageRequest.page(), pageRequest.size(), total);
+    }
+
+    private static String entityName(EntityManager em, Class<?> type) {
+        return em.getMetamodel().entity(type).getName();
+    }
+
+    private static String fetches(List<String> fetches) {
+        StringBuilder joins = new StringBuilder();
+        for (String fetch : fetches) {
+            joins.append(" left join fetch e.").append(fetch);
+        }
+        return joins.toString();
+    }
+
+    private static <E> List<E> distinct(EntityManager em, List<E> records) {
+        PersistenceUnitUtil util = em.getEntityManagerFactory().getPersistenceUnitUtil();
+        Map<Object, E> byId = new LinkedHashMap<>();
+        for (E record : records) {
+            byId.putIfAbsent(util.getIdentifier(record), record);
+        }
+        return new ArrayList<>(byId.values());
+    }
+}

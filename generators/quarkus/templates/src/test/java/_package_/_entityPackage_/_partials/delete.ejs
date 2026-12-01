@@ -52,7 +52,7 @@
             .oauth2(adminToken)
             .accept(APPLICATION_JSON)
             .when()
-            .delete("/api/<%= entityApiUrl %>/{id}", <%= restInstance %>.id)
+            .delete("/api/<%= entityApiUrl %>/{id}", <%= restInstance %>.<%= primaryKey.propertySupplierName %>())
             .then()
             .statusCode(NO_CONTENT.getStatusCode());
 

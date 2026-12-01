@@ -1,0 +1,279 @@
+<%#
+ Copyright 2020-2026 the original author or authors from the JHipster project.
+
+ This file is part of the JHipster project, see https://www.jhipster.tech/
+ for more information.
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+-%>
+package <%= packageName %>.service.criteria;
+
+import <%= packageName %>.repository.EntityQueries.Condition;
+import <%= packageName %>.web.rest.errors.FieldErrorVM;
+import <%= packageName %>.web.rest.errors.InvalidCriteriaException;
+import jakarta.ws.rs.core.MultivaluedMap;
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * The criteria of a list of an entity, read from the query of a request: {@code <property>.<operator>=<value>}, with
+ * the operators {@code equals}, {@code notEquals}, {@code in}, {@code notIn} and {@code specified}, {@code contains}
+ * and {@code doesNotContain} of a text, and {@code greaterThan}, {@code lessThan}, {@code greaterThanOrEqual} and
+ * {@code lessThanOrEqual} of a number, a date, a time or a duration; a relationship by the id of the related record,
+ * {@code <relationship>Id}. {@code in} and {@code notIn} take a list, separated by commas or repeated.
+ * <p>
+ * A criterion of an unknown property or operator is ignored, and {@code distinct} has nothing to remove: the queries
+ * never repeat a record. A value that is not of the type of its property is refused with {@code 400}, a field error of
+ * code {@code typeMismatch}.
+ */
+public final class EntityFilter {
+
+    private static final Set<String> RANGE_OPERATORS = Set.of("greaterThan", "lessThan", "greaterThanOrEqual", "lessThanOrEqual");
+
+    private static final Map<String, String> COMPARISONS = Map.of(
+        "equals",
+        "=",
+        "notEquals",
+        "<>",
+        "greaterThan",
+        ">",
+        "lessThan",
+        "<",
+        "greaterThanOrEqual",
+        ">=",
+        "lessThanOrEqual",
+        "<="
+    );
+
+    /**
+     * A property the list is filtered by.
+     *
+     * @param name its name in the criteria.
+     * @param path the property of the entity, or the relationship.
+     * @param idProperty the id of the related entity, {@code null} for a property of the entity.
+     * @param type the type of its values.
+     */
+    public record Property(String name, String path, String idProperty, Class<?> type) {
+        /** A property of the entity. */
+        public static Property field(String name, Class<?> type) {
+            return new Property(name, name, null, type);
+        }
+
+        /** A relationship, by the id of the related record. */
+        public static Property relationship(String name, String relationship, String idProperty, Class<?> type) {
+            return new Property(name, relationship, idProperty, type);
+        }
+    }
+
+    private EntityFilter() {}
+
+    /**
+     * The condition of the criteria of a request.
+     *
+     * @param query the query of the request.
+     * @param entityName the name of the entity in the queries.
+     * @param properties the properties the list is filtered by.
+     * @param objectName the name of the criteria in the field errors.
+     * @return the condition, on the entity {@code e}.
+     * @throws InvalidCriteriaException for the values that are not of the type of their property.
+     */
+    public static Condition of(MultivaluedMap<String, String> query, String entityName, List<Property> properties, String objectName) {
+        Map<String, Property> byName = new HashMap<>();
+        properties.forEach(property -> byName.put(property.name(), property));
+        List<String> conditions = new ArrayList<>();
+        Map<String, Object> parameters = new LinkedHashMap<>();
+        List<FieldErrorVM> errors = new ArrayList<>();
+        for (Map.Entry<String, List<String>> entry : query.entrySet()) {
+            String key = entry.getKey();
+            List<String> values = entry.getValue().stream().filter(value -> value != null && !value.isBlank()).toList();
+            if (key.equals("distinct")) {
+                if (!values.isEmpty() && toBoolean(values.get(0)) == null) {
+                    errors.add(typeMismatch(objectName, key));
+                }
+                continue;
+            }
+            int dot = key.lastIndexOf('.');
+            if (dot < 0 || values.isEmpty()) {
+                continue;
+            }
+            Property property = byName.get(key.substring(0, dot));
+            String operator = key.substring(dot + 1);
+            if (property == null) {
+                continue;
+            }
+            try {
+                String parameter = "p" + parameters.size();
+                String condition = condition(property, operator, values, parameter, parameters, entityName);
+                if (condition != null) {
+                    conditions.add(condition);
+                }
+            } catch (IllegalArgumentException | java.time.DateTimeException e) {
+                errors.add(typeMismatch(objectName, key));
+            }
+        }
+        if (!errors.isEmpty()) {
+            throw new InvalidCriteriaException(errors);
+        }
+        return conditions.isEmpty() ? Condition.none() : new Condition(String.join(" and ", conditions), parameters);
+    }
+
+    private static String condition(
+        Property property,
+        String operator,
+        List<String> values,
+        String parameter,
+        Map<String, Object> parameters,
+        String entityName
+    ) {
+        Class<?> type = property.type();
+        String path = property.idProperty() == null ? "e." + property.path() : "r." + property.idProperty();
+        String condition;
+        switch (operator) {
+            case "specified" -> {
+                Boolean specified = toBoolean(values.get(0));
+                if (specified == null) {
+                    throw new IllegalArgumentException("Not a boolean");
+                }
+                if (property.idProperty() != null) {
+                    return (specified ? "" : "not ") + related(property, entityName, null);
+                }
+                return path + (specified ? " is not null" : " is null");
+            }
+            case "in", "notIn" -> {
+                List<Object> list = new ArrayList<>();
+                for (String value : values) {
+                    for (String element : value.split(",")) {
+                        if (!element.isBlank()) {
+                            list.add(convert(element.trim(), type));
+                        }
+                    }
+                }
+                if (list.isEmpty()) {
+                    return null;
+                }
+                parameters.put(parameter, list);
+                condition = path + (operator.equals("in") ? " in :" : " not in :") + parameter;
+            }
+            case "contains", "doesNotContain" -> {
+                if (type != String.class) {
+                    return null;
+                }
+                parameters.put(parameter, "%" + values.get(0).toLowerCase(Locale.ROOT) + "%");
+                condition = "lower(" + path + ")" + (operator.equals("contains") ? " like :" : " not like :") + parameter;
+            }
+            default -> {
+                String comparison = COMPARISONS.get(operator);
+                if (comparison == null || (RANGE_OPERATORS.contains(operator) && !isRange(type))) {
+                    return null;
+                }
+                parameters.put(parameter, convert(values.get(0).trim(), type));
+                condition = path + " " + comparison + " :" + parameter;
+            }
+        }
+        return property.idProperty() == null ? condition : related(property, entityName, condition);
+    }
+
+    /** A condition on the records a relationship relates the entity to. */
+    private static String related(Property property, String entityName, String condition) {
+        return (
+            "exists (select r." +
+            property.idProperty() +
+            " from " +
+            entityName +
+            " x join x." +
+            property.path() +
+            " r where x = e" +
+            (condition == null ? "" : " and " + condition) +
+            ")"
+        );
+    }
+
+    private static boolean isRange(Class<?> type) {
+        return Number.class.isAssignableFrom(type) || java.time.temporal.Temporal.class.isAssignableFrom(type) || type == Duration.class;
+    }
+
+    @SuppressWarnings({ "unchecked", "rawtypes" })
+    private static Object convert(String value, Class<?> type) {
+        if (type == String.class) {
+            return value;
+        }
+        if (type == Integer.class) {
+            return Integer.valueOf(value);
+        }
+        if (type == Long.class) {
+            return Long.valueOf(value);
+        }
+        if (type == Float.class) {
+            return Float.valueOf(value);
+        }
+        if (type == Double.class) {
+            return Double.valueOf(value);
+        }
+        if (type == BigDecimal.class) {
+            return new BigDecimal(value);
+        }
+        if (type == Boolean.class) {
+            Boolean bool = toBoolean(value);
+            if (bool == null) {
+                throw new IllegalArgumentException("Not a boolean");
+            }
+            return bool;
+        }
+        if (type == UUID.class) {
+            return UUID.fromString(value);
+        }
+        if (type == LocalDate.class) {
+            return LocalDate.parse(value);
+        }
+        if (type == Instant.class) {
+            return Instant.parse(value);
+        }
+        if (type == ZonedDateTime.class) {
+            return ZonedDateTime.parse(value);
+        }
+        if (type == Duration.class) {
+            return Duration.parse(value);
+        }
+        if (type == LocalTime.class) {
+            return LocalTime.parse(value);
+        }
+        if (type.isEnum()) {
+            return Enum.valueOf((Class<Enum>) type, value);
+        }
+        throw new IllegalArgumentException("Not filtered: " + type);
+    }
+
+    private static Boolean toBoolean(String value) {
+        return switch (value.trim().toLowerCase(Locale.ROOT)) {
+            case "true", "on", "yes", "1" -> Boolean.TRUE;
+            case "false", "off", "no", "0" -> Boolean.FALSE;
+            default -> null;
+        };
+    }
+
+    private static FieldErrorVM typeMismatch(String objectName, String field) {
+        return new FieldErrorVM(objectName, field, "typeMismatch", "typeMismatch");
+    }
+}
