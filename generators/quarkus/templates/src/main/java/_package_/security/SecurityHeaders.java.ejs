@@ -40,7 +40,11 @@ public class SecurityHeaders {
     /** Before every other filter, so that their answers get the headers too. */
     public static final int PRIORITY = 4000;
 
+<%_ if (skipClient) { _%>
     private static final String REGISTERED = SecurityHeaders.class.getName() + ".registered";
+<%_ } else { _%>
+    private static final String HANDLER = SecurityHeaders.class.getName() + ".handler";
+<%_ } _%>
 <%_ if (!skipClient) { _%>
 
     @ConfigProperty(name = "jhipster.security.content-security-policy")
@@ -52,12 +56,23 @@ public class SecurityHeaders {
     }
 
     private void filter(RoutingContext context) {
+<%_ if (skipClient) { _%>
         if (context.get(REGISTERED) == null) {
             // Once, also when the request is routed again (a route of the client answered by its page)
             context.put(REGISTERED, Boolean.TRUE);
             boolean secure = "https".equalsIgnoreCase(context.request().scheme());
             context.addHeadersEndHandler(ignored -> addHeaders(context.response(), secure));
         }
+<%_ } else { _%>
+        // On every routing of the request: a route of the client routed again to its page (ClientForwardFilter) loses
+        // the handlers of its first routing, so the handler is added again, once
+        Integer previous = context.get(HANDLER);
+        if (previous != null) {
+            context.removeHeadersEndHandler(previous);
+        }
+        boolean secure = "https".equalsIgnoreCase(context.request().scheme());
+        context.put(HANDLER, context.addHeadersEndHandler(ignored -> addHeaders(context.response(), secure)));
+<%_ } _%>
         context.next();
     }
 

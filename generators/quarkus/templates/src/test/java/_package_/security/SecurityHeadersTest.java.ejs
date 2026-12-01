@@ -54,6 +54,28 @@ public class SecurityHeadersTest {
         }
     }
 
+<%_ if (!skipClient) { _%>
+    @Test
+    public void pageOfTheClientIsNeverCached() {
+        // The page itself, and a route of the client answered by it (routed again by ClientForwardFilter)
+        for (String path : List.of("/index.html", "/admin/user-management")) {
+            Response response = given().get(path);
+
+            assertThat(response.statusCode()).as(path).isEqualTo(200);
+            assertThat(response.contentType()).as(path).startsWith("text/html");
+            assertThat(response.header("Cache-Control")).as(path).isEqualTo("no-cache, no-store, max-age=0, must-revalidate");
+            assertThat(response.header("Pragma")).as(path).isEqualTo("no-cache");
+            assertThat(response.header("Expires")).as(path).isEqualTo("0");
+            assertThat(response.header("X-Content-Type-Options")).as(path).isEqualTo("nosniff");
+            assertThat(response.header("X-Frame-Options")).as(path).isEqualTo("SAMEORIGIN");
+            assertThat(response.header("X-XSS-Protection")).as(path).isEqualTo("0");
+            assertThat(response.header("Content-Security-Policy")).as(path).isNotBlank();
+            assertThat(response.header("Referrer-Policy")).as(path).isEqualTo("strict-origin-when-cross-origin");
+            assertThat(response.header("Permissions-Policy")).as(path).isNotBlank();
+        }
+    }
+
+<%_ } _%>
     @Test
     public void forwardedHttpsOfAClientIsIgnored() {
         // The headers a proxy ending the TLS adds, sent here by the client: the configuration as generated does not read them
