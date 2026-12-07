@@ -42,17 +42,14 @@
         "test": "exnode --forbid-only",
         "update-snapshot": "exnode --update-snapshot"
     },
-    "allowScripts": {
-        "github:jhipster/generator-jhipster#4ec622a1d13175f4da733881764bc1a135791ecb": true
-    },
     "dependencies": {
         "chalk": "^5.3.0",
-        "generator-jhipster": "github:jhipster/generator-jhipster#4ec622a1d13175f4da733881764bc1a135791ecb"
+        "generator-jhipster": "10.0.0-beta.0"
     },
     "devDependencies": {
         "ejs-lint": "2.0.1",
-        "eslint": "10.15.0",
-        "eslint-config-prettier": "10.1.8",
+        "eslint": "10.16.0",
+        "eslint-config-prettier": "10.1.9",
         "eslint-plugin-prettier": "5.5.7",
         "expect-node": "0.6.0",
         "globals": "17.14.0",
@@ -62,8 +59,8 @@
         "yeoman-test": ">=10"
     },
     "engines": {
-        "generator-jhipster": "9.4.1-snapshot",
-        "node": "^22.18.0 || >=24.11.0"
+        "generator-jhipster": "10.0.0-beta.0",
+        "node": "^24.15.0 || >=26.13.0"
     },
     "cacheDirectories": [
         "node_modules"

@@ -41,9 +41,6 @@ exports[`SubGenerator react of quarkus JHipster blueprint > run > should succeed
   "postcss.config.ts": {
     "stateCleared": "modified",
   },
-  "sonar-project.properties": {
-    "stateCleared": "modified",
-  },
   "src/main/webapp/404.html": {
     "stateCleared": "modified",
   },
@@ -371,6 +368,12 @@ exports[`SubGenerator react of quarkus JHipster blueprint > run > should succeed
   "src/main/webapp/app/shared/jhipster/data-utils.ts": {
     "stateCleared": "modified",
   },
+  "src/main/webapp/app/shared/jhipster/entity-url.spec.ts": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/shared/jhipster/entity-url.ts": {
+    "stateCleared": "modified",
+  },
   "src/main/webapp/app/shared/jhipster/error.constants.ts": {
     "stateCleared": "modified",
   },
@@ -491,6 +494,18 @@ exports[`SubGenerator react of quarkus JHipster blueprint > run > should succeed
   "src/main/webapp/app/shared/model/user.model.ts": {
     "stateCleared": "modified",
   },
+  "src/main/webapp/app/shared/pagination/item-count.spec.tsx": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/shared/pagination/item-count.tsx": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/shared/pagination/pagination.spec.tsx": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/shared/pagination/pagination.tsx": {
+    "stateCleared": "modified",
+  },
   "src/main/webapp/app/shared/reducers/application-profile.spec.ts": {
     "stateCleared": "modified",
   },
@@ -525,6 +540,9 @@ exports[`SubGenerator react of quarkus JHipster blueprint > run > should succeed
     "stateCleared": "modified",
   },
   "src/main/webapp/app/shared/reducers/user-management.ts": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/shared/util/date-utils.spec.ts": {
     "stateCleared": "modified",
   },
   "src/main/webapp/app/shared/util/date-utils.ts": {

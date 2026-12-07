@@ -132,7 +132,7 @@
         },
         "githubWorkflows": true,
         "javascriptBlueprint": true,
-        "jhipsterVersion": "9.4.1-snapshot",
+        "jhipsterVersion": "10.0.0-beta.0",
         "js": true,
         "localBlueprint": false,
         "packageJsonType": "module",

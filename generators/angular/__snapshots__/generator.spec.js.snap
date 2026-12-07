@@ -50,9 +50,6 @@ exports[`SubGenerator angular of quarkus JHipster blueprint > run > should succe
   "proxy.config.mjs": {
     "stateCleared": "modified",
   },
-  "sonar-project.properties": {
-    "stateCleared": "modified",
-  },
   "src/main/webapp/404.html": {
     "stateCleared": "modified",
   },
@@ -762,6 +759,12 @@ exports[`SubGenerator angular of quarkus JHipster blueprint > run > should succe
     "stateCleared": "modified",
   },
   "src/main/webapp/app/shared/jhipster/data-utils.ts": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/shared/jhipster/entity-url.spec.ts": {
+    "stateCleared": "modified",
+  },
+  "src/main/webapp/app/shared/jhipster/entity-url.ts": {
     "stateCleared": "modified",
   },
   "src/main/webapp/app/shared/jhipster/error.constants.ts": {
